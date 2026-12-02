@@ -98,9 +98,10 @@ public final class DFBridge {
 
             // The Next ksud CLI (and newer Classic builds like v3.3.1-65+) rejects --soft-reboot.
             boolean isClassic = !isNext && !"sukisu_nova".equals(flavor) && !"yukisu".equals(flavor);
-            boolean sb = isClassic
-                    && softReboot
-                    && com.uniroot.app.newmethod.KsudClassicProfiles.supportsSoftRebootFlag(context);
+            boolean sb = isNext ? false : softReboot;
+            if (isClassic && !com.uniroot.app.newmethod.KsudClassicProfiles.supportsSoftRebootFlag(context)) {
+                sb = false;
+            }
             int rc = nativeRunAll(reporter, encapPort, spiVal, aesKey, hmacKey, 128 / 8, senderPort, sb);
 
             transform.close();
@@ -145,15 +146,8 @@ public final class DFBridge {
             if (isNext) {
                 copyFile(custom, new File(root, "ksud-next-real"));
                 stageAsset(context, "df/ksud-wrapper-next.sh", new File(root, "ksud"), reporter);
-            } else if (isSukisu) {
-                copyFile(custom, new File(root, "ksud-sukisu-real"));
-                stageAsset(context, "df/ksud-wrapper-sukisu.sh", new File(root, "ksud"), reporter);
-            } else if (isYukisu) {
-                copyFile(custom, new File(root, "ksud-yukisu-real"));
-                stageAsset(context, "df/ksud-wrapper-yukisu.sh", new File(root, "ksud"), reporter);
             } else {
-                copyFile(custom, new File(root, "ksud-classic-real"));
-                stageAsset(context, "df/ksud-wrapper-classic.sh", new File(root, "ksud"), reporter);
+                copyFile(custom, new File(root, "ksud"));
             }
             reporter.report("staged CUSTOM ksud (" + custom.length() + " bytes)\n");
             return;
@@ -161,35 +155,33 @@ public final class DFBridge {
         if (isYukisu) {
             java.io.File dynYukisu = com.uniroot.app.newmethod.YukisuProfiles.selectedFile(context);
             if (dynYukisu != null && dynYukisu.isFile()) {
-                copyFile(dynYukisu, new File(root, "ksud-yukisu-real"));
+                copyFile(dynYukisu, new File(root, "ksud"));
                 reporter.report("staged DYNAMIC YukiSU ksud " + dynYukisu.getName()
                         + " (" + dynYukisu.length() + " bytes)\n");
-            } else {
-                String asset = explicitAsset != null
-                        ? explicitAsset
-                        : com.uniroot.app.newmethod.YukisuProfiles.resolveAsset(context);
-                if (asset == null) {
-                    throw new IOException("No YukiSU ksud profile installed yet — tap Update ksud YukiSU first");
-                }
-                stageAsset(context, asset, new File(root, "ksud-yukisu-real"), reporter);
+                return;
             }
-            stageAsset(context, "df/ksud-wrapper-yukisu.sh", new File(root, "ksud"), reporter);
+            String asset = explicitAsset != null
+                    ? explicitAsset
+                    : com.uniroot.app.newmethod.YukisuProfiles.resolveAsset(context);
+            if (asset == null) {
+                throw new IOException("No YukiSU ksud profile installed yet — tap Update ksud YukiSU first");
+            }
+            stageAsset(context, asset, new File(root, "ksud"), reporter);
             return;
         }
         if (isSukisu) {
             java.io.File dynSukisu = com.uniroot.app.newmethod.SukisuNovaProfiles.selectedFile(context);
             if (dynSukisu != null && dynSukisu.isFile()) {
-                copyFile(dynSukisu, new File(root, "ksud-sukisu-real"));
+                copyFile(dynSukisu, new File(root, "ksud"));
                 reporter.report("staged DYNAMIC SukiSU-Nova ksud " + dynSukisu.getName()
                         + " (" + dynSukisu.length() + " bytes)\n");
-            } else {
-                String asset = explicitAsset != null
-                        ? explicitAsset
-                        : com.uniroot.app.newmethod.SukisuNovaProfiles.resolveAsset(context);
-                if (asset == null) asset = "df/ksud-sukisu/3.0.0-kdp-samsung";
-                stageAsset(context, asset, new File(root, "ksud-sukisu-real"), reporter);
+                return;
             }
-            stageAsset(context, "df/ksud-wrapper-sukisu.sh", new File(root, "ksud"), reporter);
+            String asset = explicitAsset != null
+                    ? explicitAsset
+                    : com.uniroot.app.newmethod.SukisuNovaProfiles.resolveAsset(context);
+            if (asset == null) asset = "df/ksud-sukisu/3.0.0-kdp-samsung";
+            stageAsset(context, asset, new File(root, "ksud"), reporter);
             return;
         }
         if (!isNext) {
@@ -197,19 +189,10 @@ public final class DFBridge {
             // downloaded by DfKsudUpdater = ksud-classic-latest); the bundled
             // universal is the fallback.
             java.io.File dynClassic = com.uniroot.app.newmethod.KsudClassicProfiles.selectedFile(context);
-            if ((dynClassic != null && dynClassic.isFile())
-                    || !com.uniroot.app.newmethod.KsudClassicProfiles.supportsSoftRebootFlag(context)) {
-                if (dynClassic != null && dynClassic.isFile()) {
-                    copyFile(dynClassic, new File(root, "ksud-classic-real"));
-                    reporter.report("staged DYNAMIC classic ksud (" + dynClassic.getName()
-                            + ", " + dynClassic.length() + " bytes)\n");
-                } else {
-                    String classicAsset = explicitAsset != null
-                            ? explicitAsset
-                            : com.uniroot.app.newmethod.KsudClassicProfiles.selectedAsset(context);
-                    stageAsset(context, classicAsset, new File(root, "ksud-classic-real"), reporter);
-                }
-                stageAsset(context, "df/ksud-wrapper-classic.sh", new File(root, "ksud"), reporter);
+            if (dynClassic != null && dynClassic.isFile()) {
+                copyFile(dynClassic, new File(root, "ksud"));
+                reporter.report("staged DYNAMIC classic ksud (" + dynClassic.getName()
+                        + ", " + dynClassic.length() + " bytes)\n");
                 return;
             }
             String classicAsset = explicitAsset != null
@@ -225,17 +208,16 @@ public final class DFBridge {
         // in filesDir/ksud-next — staged verbatim.
         java.io.File dyn = com.uniroot.app.newmethod.KsudNextProfiles.selectedFile(context);
         if (dyn != null && dyn.isFile()) {
-            copyFile(dyn, new File(root, "ksud-next-real"));
+            copyFile(dyn, new File(root, "ksud"));
             reporter.report("staged DYNAMIC ksud " + dyn.getName()
                     + " (" + dyn.length() + " bytes)\n");
-        } else {
-            String asset = explicitAsset != null
-                    ? explicitAsset
-                    : com.uniroot.app.newmethod.KsudNextProfiles.resolveAsset(context);
-            if (asset == null) asset = "df/ksud-new-next";
-            stageAsset(context, asset, new File(root, "ksud-next-real"), reporter);
+            return;
         }
-        stageAsset(context, "df/ksud-wrapper-next.sh", new File(root, "ksud"), reporter);
+        String asset = explicitAsset != null
+                ? explicitAsset
+                : com.uniroot.app.newmethod.KsudNextProfiles.resolveAsset(context);
+        if (asset == null) asset = "df/ksud-new-next";
+        stageAsset(context, asset, new File(root, "ksud"), reporter);
     }
 
     private static void copyFile(File src, File dest) throws IOException {
