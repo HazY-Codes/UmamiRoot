@@ -78,7 +78,7 @@ class RootEngine(private val context: Context) {
     /** Home-page switch: "kernelsu" (default) or "kernelsu_next". */
     var ksuFlavor: String
         get() = prefs.getString("ksu_flavor", "kernelsu") ?: "kernelsu"
-        set(value) = prefs.edit().putString("ksu_flavor", value).apply()
+        set(value) { prefs.edit().putString("ksu_flavor", value).commit() }
 
     /** Selected kernel manager option id (see KernelManagerType). */
     var kernelManagerId: String

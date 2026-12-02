@@ -25,15 +25,28 @@ import java.security.SecureRandom;
  */
 public final class DFBridge {
 
-    private static boolean loaded = false;
+    private static Boolean loadedNext = null;
 
     private DFBridge() {}
 
+    /** Returns true if a different native engine library is already loaded in this process. */
+    public static synchronized boolean needsRestartForFlavor(String flavor) {
+        if (loadedNext == null) return false;
+        boolean wantNext = "kernelsu_next".equals(flavor);
+        return loadedNext != wantNext;
+    }
+
     /** Loads the flavor-matching native engine (same JNI symbol in both). */
     public static synchronized void load(boolean next) {
-        if (loaded) return;
+        if (loadedNext != null) {
+            if (loadedNext == next) return;
+            throw new IllegalStateException(
+                    "Native engine already loaded for "
+                            + (loadedNext ? "KernelSU Next (libexpnext)" : "Classic (libexp)")
+                            + " — restart app to switch engine");
+        }
         System.loadLibrary(next ? "expnext" : "exp");
-        loaded = true;
+        loadedNext = next;
     }
 
     public static synchronized void load(String flavor) {

@@ -3,6 +3,12 @@
 All notable changes to **UmamiRoot** are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [6.3.2] - 2026-12-02
+
+### Fixed
+- Tracked the active native library (`libexp.so` vs `libexpnext.so`) in `DFBridge.load` and automatically restarted into a clean process when switching between KernelSU Next and Classic/other flavors after an engine run, preventing stale `libexp.so` from running against KernelSU Next `ksud` binaries.
+- Persisted `ksuFlavor` synchronously (`commit()`) in `RootEngine` so the newly selected flavor is preserved across automatic restarts.
+
 ## [6.3.1] - 2026-12-02
 
 ### Added

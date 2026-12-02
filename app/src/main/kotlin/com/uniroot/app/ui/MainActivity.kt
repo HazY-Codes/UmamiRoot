@@ -454,13 +454,21 @@ class MainActivity : ComponentActivity(), Shizuku.OnRequestPermissionResultListe
                         ksuFlavor = normalized
                         ksuNextMode = normalized == "kernelsu_next"
                         engine.ksuFlavor = normalized
+                        val mustRestart = df.root.DFBridge.needsRestartForFlavor(normalized)
                         // The new method stages its ksud per flavor too.
-                        createDeviceProtectedStorageContext()
+                        val editor = createDeviceProtectedStorageContext()
                             .getSharedPreferences(com.uniroot.app.newmethod.NewMethodBootReceiver.PREFS, MODE_PRIVATE)
                             .edit()
                             .putBoolean(com.uniroot.app.newmethod.NewMethodBootReceiver.PREF_NEXT, ksuNextMode)
                             .putString(com.uniroot.app.newmethod.NewMethodBootReceiver.PREF_FLAVOR, normalized)
-                            .apply()
+                        if (mustRestart) {
+                            editor.commit()
+                            val restartIntent = android.content.Intent.makeRestartActivityTask(componentName)
+                            startActivity(restartIntent)
+                            android.os.Process.killProcess(android.os.Process.myPid())
+                            return
+                        }
+                        editor.apply()
                         refreshProfiles()
                         refreshKernelManagerState()
                         refreshDeviceInfoPanel()
