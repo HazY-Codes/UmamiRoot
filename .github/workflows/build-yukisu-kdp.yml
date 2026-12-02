@@ -21,6 +21,7 @@ on:
   push:
     branches:
       - main
+      - master
     paths:
       - 'patches/yukisu-samsung-kdp-rkp-defex.patch'
       - '.github/workflows/build-yukisu-kdp.yml'

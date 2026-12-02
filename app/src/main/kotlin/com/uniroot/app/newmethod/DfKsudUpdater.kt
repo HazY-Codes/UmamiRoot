@@ -44,7 +44,7 @@ object DfKsudUpdater {
     private val REPOS_YUKISU_UPSTREAM = listOf("Rouyashiki/YukiSU")
     private const val KO_ASSET_DIR = "df/samsung-ko"
     private const val KO_ASSET_DIR_CLASSIC = "df/samsung-ko-classic"
-    private const val KO_ASSET_DIR_SUKISU = "df/samsung-ko-sukisu"
+    private const val KO_ASSET_DIR_SUKISU = "df/sukisu-nova"
     private const val NEXT_MODULE_VERSION = "3.4.2"
     private val KMIS = listOf(
         "android12-5.10", "android13-5.10", "android13-5.15", "android14-5.15",

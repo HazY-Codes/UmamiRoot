@@ -96,9 +96,10 @@ public final class DFBridge {
 
             stageKsud(context, flavor, reporter, null);
 
-            // The Next ksud CLI (and newer Classic builds like v3.3.1-65+) rejects --soft-reboot.
-            boolean isClassic = !isNext && !"sukisu_nova".equals(flavor) && !"yukisu".equals(flavor);
-            boolean sb = isNext ? false : softReboot;
+            // Next, YukiSU, and newer Classic builds (e.g. v3.3.1-65+) reject --soft-reboot on late-load.
+            boolean isYukisu = "yukisu".equals(flavor);
+            boolean isClassic = !isNext && !"sukisu_nova".equals(flavor) && !isYukisu;
+            boolean sb = (isNext || isYukisu) ? false : softReboot;
             if (isClassic && !com.uniroot.app.newmethod.KsudClassicProfiles.supportsSoftRebootFlag(context)) {
                 sb = false;
             }

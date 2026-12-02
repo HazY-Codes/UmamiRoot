@@ -3,6 +3,13 @@
 All notable changes to **UmamiRoot** are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [6.3.3] - 2026-12-02
+
+### Fixed
+- **YukiSU Samsung KDP patch (`patches/yukisu-samsung-kdp-rkp-defex.patch`):** Patched all remaining raw `commit_creds` / `put_cred` call sites (`escape_to_root_for_init`, `escape_to_root_for_adb_root`, and `init.c` error paths) to route through `ksu_commit_creds` / `ksu_put_cred` + `ksu_samsung_defex_sync_current()`, verified cleanly against `Rouyashiki/YukiSU` `v1.9.0`.
+- **YukiSU late-load CLI compatibility (`DFBridge.java`):** Automatically suppressed `--soft-reboot` for the `yukisu` flavor (YukiSU `v1.9.0` `ksud late-load` rejects `--soft-reboot`).
+- **SukiSU-Nova bundled KDP `.ko` path (`DfKsudUpdater.kt`):** Fixed `KO_ASSET_DIR_SUKISU` from `df/samsung-ko-sukisu` to `df/sukisu-nova` so upstream SukiSU-Nova updates patch with real SukiSU-Nova KDP `.ko` modules instead of skipping them.
+
 ## [6.3.2] - 2026-12-02
 
 ### Fixed

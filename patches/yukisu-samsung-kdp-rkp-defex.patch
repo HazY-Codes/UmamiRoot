@@ -725,7 +725,7 @@ index 0000000..0f3b562
 +
 +#endif
 diff --git a/kernel/core/init.c b/kernel/core/init.c
-index 09d4333..d835dc6 100644
+index 09d4333..374028f 100644
 --- a/kernel/core/init.c
 +++ b/kernel/core/init.c
 @@ -64,6 +64,8 @@ int kernelsu_init(void);
@@ -770,6 +770,24 @@ index 09d4333..d835dc6 100644
  	uts_boot_requested = ksu_uts_view_boot_requested();
  	ret = ksu_uts_view_init();
  	if (ret) {
+@@ -189,7 +206,7 @@ int __init kernelsu_init(void)
+ 			    ret);
+ 			ksu_uts_view_exit();
+ 			if (ksu_cred) {
+-				put_cred(ksu_cred);
++				ksu_put_cred(ksu_cred);
+ 				ksu_cred = NULL;
+ 			}
+ 			return ret;
+@@ -200,7 +217,7 @@ int __init kernelsu_init(void)
+ 	if (ret) {
+ 		pr_err("ksu: syscall_hook_init failed: %d\n", ret);
+ 		ksu_uts_view_exit();
+-		put_cred(ksu_cred);
++		ksu_put_cred(ksu_cred);
+ 		ksu_cred = NULL;
+ 		return ret;
+ 	}
 @@ -324,10 +341,12 @@ static void kernelsu_exit(void)
  	/* Module references drop before task-work callback epilogues return. */
  	synchronize_rcu_tasks();
@@ -956,7 +974,7 @@ index 0000000..a34ec1d
 +
 +#endif
 diff --git a/kernel/policy/app_profile.c b/kernel/policy/app_profile.c
-index 2ee926e..784ccaf 100644
+index 2ee926e..fe41986 100644
 --- a/kernel/policy/app_profile.c
 +++ b/kernel/policy/app_profile.c
 @@ -21,6 +21,8 @@
@@ -983,11 +1001,44 @@ index 2ee926e..784ccaf 100644
  	(void)ksu_finalize_root_profile_common(&state, false);
  	return 0;
  }
-@@ -342,6 +350,7 @@ void escape_to_root_for_init(void)
+@@ -341,7 +349,12 @@ void escape_to_root_for_init(void)
+ 	}
  
  	(void)setup_selinux(KERNEL_SU_CONTEXT, cred);
- 	commit_creds(cred);
+-	commit_creds(cred);
++	if (ksu_commit_creds(cred)) {
++		pr_err("Samsung KDP init credential install failed\n");
++		abort_creds(cred);
++		return;
++	}
 +	ksu_samsung_defex_sync_current();
  }
  
  void __init ksu_app_profile_init(void)
+diff --git a/kernel/selinux/selinux.c b/kernel/selinux/selinux.c
+index b3c23af..479e95e 100644
+--- a/kernel/selinux/selinux.c
++++ b/kernel/selinux/selinux.c
+@@ -4,6 +4,8 @@
+ #include "linux/sched.h"
+ #include "linux/version.h"
+ #include "selinux.h"
++#include "compat/samsung_defex.h"
++#include "ksu_samsung_kdp.h"
+ #include "objsec.h"
+ 
+ /*
+@@ -252,7 +254,12 @@ void escape_to_root_for_adb_root(void)
+ 		return;
+ 	}
+ 
+-	commit_creds(cred);
++	if (ksu_commit_creds(cred)) {
++		pr_err("Samsung KDP adbd credential install failed\n");
++		abort_creds(cred);
++		return;
++	}
++	ksu_samsung_defex_sync_current();
+ }
+ 
+ u32 ksu_get_ksu_file_sid()
