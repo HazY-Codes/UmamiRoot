@@ -24,11 +24,17 @@ object KsudClassicProfiles {
     private const val PREF_KEY = "ksud_classic_profile"
     private const val MODE = Context.MODE_PRIVATE
 
+    const val BACKSLASHXX_ID = "3.3.1-65-backslashxx"
+    private const val BACKSLASHXX_ASSET = "df/ksud-classic/3.3.1-65-backslashxx"
+    private const val BUNDLED_UNIVERSAL_ASSET = "df/ksud-new-classic"
+
     data class ClassicProfile(
-        val id: String,       // "bundled-universal" ou la version ("3.3.0")
+        val id: String,       // "bundled-universal", "3.3.1-65-backslashxx", or dynamic version
         val label: String,    // affichage bande
         val note: String,     // description
         val dynamic: Boolean, // true = téléchargé (ksud-classic-latest)
+        val asset: String = BUNDLED_UNIVERSAL_ASSET,
+        val supportsSoftRebootFlag: Boolean = true,
     )
 
     fun latestFile(context: Context): File = File(context.filesDir, "ksud-classic-latest")
@@ -44,7 +50,7 @@ object KsudClassicProfiles {
     private fun latestTag(context: Context): String? =
         markerFile(context).takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
 
-    /** Profils classic : le dynamique (s'il existe) d'abord, puis l'embarqué. */
+    /** Profils classic : le dynamique (s'il existe) d'abord, puis les embarqués. */
     fun list(context: Context): List<ClassicProfile> {
         val out = ArrayList<ClassicProfile>()
         val tag = latestTag(context)
@@ -59,10 +65,19 @@ object KsudClassicProfiles {
                 dynamic = true))
         }
         out.add(ClassicProfile(
+            id = BACKSLASHXX_ID,
+            label = "3.3.1-65+ (backslashxx)",
+            note = "Samsung KDP + arm64 branch patch (selinux_hide + avc_spoof)",
+            dynamic = false,
+            asset = BACKSLASHXX_ASSET,
+            supportsSoftRebootFlag = false))
+        out.add(ClassicProfile(
             id = "bundled-universal",
             label = "Bundled universal",
             note = "the ksud bundled in the APK",
-            dynamic = false))
+            dynamic = false,
+            asset = BUNDLED_UNIVERSAL_ASSET,
+            supportsSoftRebootFlag = true))
         return out
     }
 
@@ -79,12 +94,26 @@ object KsudClassicProfiles {
 
     /**
      * Fichier à stager pour le profil choisi — null = profil embarqué
-     * (DFBridge stage alors l'asset df/ksud-new-classic).
+     * (DFBridge stage alors selectedAsset(context)).
      */
     @JvmStatic
     fun selectedFile(context: Context): File? {
         val p = selected(context) ?: return null
         return if (p.dynamic && latestFile(context).isFile) latestFile(context) else null
+    }
+
+    /** Bundled asset path for the active non-dynamic classic profile. */
+    @JvmStatic
+    fun selectedAsset(context: Context): String {
+        val p = selected(context) ?: return BUNDLED_UNIVERSAL_ASSET
+        return p.asset
+    }
+
+    /** False for newer ksud builds (like v3.3.1-65+) that removed --soft-reboot from late-load. */
+    @JvmStatic
+    fun supportsSoftRebootFlag(context: Context): Boolean {
+        val p = selected(context) ?: return true
+        return p.supportsSoftRebootFlag
     }
 
     /** Enregistre le résultat de l'updater et le SÉLECTIONNE. */

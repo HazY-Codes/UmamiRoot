@@ -83,8 +83,12 @@ public final class DFBridge {
 
             stageKsud(context, flavor, reporter, null);
 
-            // The Next ksud CLI rejects --soft-reboot: never pass it there.
+            // The Next ksud CLI (and newer Classic builds like v3.3.1-65+) rejects --soft-reboot.
+            boolean isClassic = !isNext && !"sukisu_nova".equals(flavor) && !"yukisu".equals(flavor);
             boolean sb = isNext ? false : softReboot;
+            if (isClassic && !com.uniroot.app.newmethod.KsudClassicProfiles.supportsSoftRebootFlag(context)) {
+                sb = false;
+            }
             int rc = nativeRunAll(reporter, encapPort, spiVal, aesKey, hmacKey, 128 / 8, senderPort, sb);
 
             transform.close();
@@ -178,7 +182,10 @@ public final class DFBridge {
                         + ", " + dynClassic.length() + " bytes)\n");
                 return;
             }
-            stageAsset(context, "df/ksud-new-classic", new File(root, "ksud"), reporter);
+            String classicAsset = explicitAsset != null
+                    ? explicitAsset
+                    : com.uniroot.app.newmethod.KsudClassicProfiles.selectedAsset(context);
+            stageAsset(context, classicAsset, new File(root, "ksud"), reporter);
             return;
         }
         // Next: profile chosen on the home page (e.g. 3.3.0 / 3.4.0), else

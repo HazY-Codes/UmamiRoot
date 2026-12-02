@@ -3,6 +3,14 @@
 All notable changes to **UmamiRoot** are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [6.3.1] - 2026-12-02
+
+### Added
+- Bundled `backslashxx`'s **`3.3.1-65+ (backslashxx)`** Classic KernelSU (`me.weishu.kernelsu`) `ksud` profile (`assets/df/ksud-classic/3.3.1-65-backslashxx`) with Samsung KDP + ARM64 branch-link callsite patching (`selinux_hide` + `avc_spoof`) in `KsudClassicProfiles`.
+
+### Fixed
+- Automatically suppressed `--soft-reboot` in `DFBridge.run()` for Classic KernelSU profiles that removed `--soft-reboot` from `ksud late-load` (preventing immediate CLI argument exit on `v3.3.1-65+`).
+
 ## [6.3.0] - 2026-11-28
 
 ### Added
