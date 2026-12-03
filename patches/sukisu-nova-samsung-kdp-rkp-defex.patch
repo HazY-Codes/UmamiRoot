@@ -795,8 +795,151 @@ index 29b4438..9d045e6 100644
  }
  
  #if NEED_OWN_STACKPROTECTOR
+diff --git a/kernel/feature/mount_hide.c b/kernel/feature/mount_hide.c
+index 45f0fbc..20c652e 100644
+--- a/kernel/feature/mount_hide.c
++++ b/kernel/feature/mount_hide.c
+@@ -18,6 +18,9 @@
+ #include <linux/seq_file.h>
+ #include <linux/string.h>
+ #include <linux/types.h>
++#if defined(CONFIG_KSU_SAMSUNG_RKP) && defined(CONFIG_KRETPROBES) && defined(__aarch64__)
++#include <linux/kprobes.h>
++#endif
+ 
+ #include "feature/mount_hide.h"
+ #include "feature/kernel_umount.h"
+@@ -444,6 +447,120 @@ static int __nocfi ksu_mountstats_open(struct inode *inode, struct file *file)
+     return ret;
+ }
+ 
++#if defined(CONFIG_KSU_SAMSUNG_RKP) && defined(CONFIG_KRETPROBES) && defined(__aarch64__)
++struct mount_hide_rp_data {
++    struct file *file;
++};
++
++static int mount_hide_open_entry(struct kretprobe_instance *ri, struct pt_regs *regs)
++{
++    struct mount_hide_rp_data *d = (struct mount_hide_rp_data *)ri->data;
++    d->file = (struct file *)regs->regs[1];
++    return 0;
++}
++
++static int mount_hide_mounts_ret(struct kretprobe_instance *ri, struct pt_regs *regs)
++{
++    struct mount_hide_rp_data *d = (struct mount_hide_rp_data *)ri->data;
++    if ((int)regs_return_value(regs) == 0 && d->file && ksu_should_hide_mount_for_current())
++        ksu_install_filter(d->file, ksu_orig_show_vfsmnt, ksu_show_vfsmnt);
++    return 0;
++}
++
++static int mount_hide_mountinfo_ret(struct kretprobe_instance *ri, struct pt_regs *regs)
++{
++    struct mount_hide_rp_data *d = (struct mount_hide_rp_data *)ri->data;
++    if ((int)regs_return_value(regs) == 0 && d->file && ksu_should_hide_mount_for_current())
++        ksu_install_filter(d->file, ksu_orig_show_mountinfo, ksu_show_mountinfo);
++    return 0;
++}
++
++static int mount_hide_mountstats_ret(struct kretprobe_instance *ri, struct pt_regs *regs)
++{
++    struct mount_hide_rp_data *d = (struct mount_hide_rp_data *)ri->data;
++    if ((int)regs_return_value(regs) == 0 && d->file && ksu_should_hide_mount_for_current())
++        ksu_install_filter(d->file, ksu_orig_show_vfsstat, ksu_show_vfsstat);
++    return 0;
++}
++
++static struct kretprobe ksu_mounts_open_rp = {
++    .entry_handler = mount_hide_open_entry,
++    .handler = mount_hide_mounts_ret,
++    .data_size = sizeof(struct mount_hide_rp_data),
++    .maxactive = 64,
++};
++static bool ksu_mounts_open_rp_registered;
++
++static struct kretprobe ksu_mountinfo_open_rp = {
++    .entry_handler = mount_hide_open_entry,
++    .handler = mount_hide_mountinfo_ret,
++    .data_size = sizeof(struct mount_hide_rp_data),
++    .maxactive = 64,
++};
++static bool ksu_mountinfo_open_rp_registered;
++
++static struct kretprobe ksu_mountstats_open_rp = {
++    .entry_handler = mount_hide_open_entry,
++    .handler = mount_hide_mountstats_ret,
++    .data_size = sizeof(struct mount_hide_rp_data),
++    .maxactive = 64,
++};
++static bool ksu_mountstats_open_rp_registered;
++
++static int ksu_patch_open(struct file_operations *ops, ksu_proc_open_fn newfn, ksu_proc_open_fn **slot_out,
++                          ksu_proc_open_fn *orig_out, const char *name)
++{
++    struct kretprobe *rp;
++    bool *reg;
++    int ret;
++
++    *orig_out = ops->open;
++    if (!*orig_out)
++        return -ENOENT;
++    if (newfn == ksu_mounts_open) {
++        rp = &ksu_mounts_open_rp;
++        reg = &ksu_mounts_open_rp_registered;
++    } else if (newfn == ksu_mountinfo_open) {
++        rp = &ksu_mountinfo_open_rp;
++        reg = &ksu_mountinfo_open_rp_registered;
++    } else {
++        rp = &ksu_mountstats_open_rp;
++        reg = &ksu_mountstats_open_rp_registered;
++    }
++    rp->kp.addr = (kprobe_opcode_t *)*orig_out;
++    rp->kp.symbol_name = NULL;
++    pr_info("mount_hide: kretprobe %s.open: 0x%lx [%pSb]\n", name, (unsigned long)*orig_out, *orig_out);
++    ret = register_kretprobe(rp);
++    if (ret) {
++        pr_err("mount_hide: kretprobe %s.open err: %d\n", name, ret);
++        *orig_out = NULL;
++        return ret;
++    }
++    *reg = true;
++    *slot_out = &ops->open;
++    return 0;
++}
++
++static void ksu_mount_hide_unhook(void)
++{
++    if (ksu_mountstats_open_rp_registered) {
++        unregister_kretprobe(&ksu_mountstats_open_rp);
++        ksu_mountstats_open_rp_registered = false;
++    }
++    if (ksu_mountinfo_open_rp_registered) {
++        unregister_kretprobe(&ksu_mountinfo_open_rp);
++        ksu_mountinfo_open_rp_registered = false;
++    }
++    if (ksu_mounts_open_rp_registered) {
++        unregister_kretprobe(&ksu_mounts_open_rp);
++        ksu_mounts_open_rp_registered = false;
++    }
++    ksu_mounts_open_slot = NULL;
++    ksu_mountinfo_open_slot = NULL;
++    ksu_mountstats_open_slot = NULL;
++    synchronize_rcu();
++}
++#else
+ /* patch one file_operations::open; record slot + original for teardown */
+ static int ksu_patch_open(struct file_operations *ops, ksu_proc_open_fn newfn, ksu_proc_open_fn **slot_out,
+                           ksu_proc_open_fn *orig_out, const char *name)
+@@ -492,6 +609,7 @@ static void ksu_mount_hide_unhook(void)
+     /* drain shims that already entered .open before the restore above */
+     synchronize_rcu();
+ }
++#endif
+ 
+ /*
+  * Resolve every symbol and hook all three files ATOMICALLY, or none.
 diff --git a/kernel/feature/selinux_hide.c b/kernel/feature/selinux_hide.c
-index 1e4ee63..9eaa07a 100644
+index 1e4ee63..dafcfb9 100644
 --- a/kernel/feature/selinux_hide.c
 +++ b/kernel/feature/selinux_hide.c
 @@ -19,6 +19,11 @@
@@ -811,7 +954,24 @@ index 1e4ee63..9eaa07a 100644
  #include <linux/security.h>
  #include <linux/xattr.h>
  // security/selinux/include/security.h
-@@ -511,6 +516,122 @@ static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
+@@ -33,6 +38,7 @@
+ #include "objsec.h"
+ #include "hook/patch_memory.h"
+ #include "ksu.h"
++#include "ksu_samsung_kdp.h"
+ #include "policy/feature.h"
+ #include "hook/lsm_hook.h"
+ 
+@@ -313,7 +319,7 @@ static int __nocfi my_setprocattr(const char *name, void *value, size_t size)
+ 
+     tsec->sid = sid;
+ 
+-    commit_creds(new);
++    ksu_commit_creds(new);
+     return size;
+ 
+ abort_change:
+@@ -511,6 +517,122 @@ static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
      return ret;
  }
  
@@ -934,7 +1094,7 @@ index 1e4ee63..9eaa07a 100644
  static void hook_selinux_status_open();
  static void ksu_selinux_hide_unhook();
  static int ksu_selinux_hide_enable()
-@@ -544,37 +665,57 @@ static int ksu_selinux_hide_enable()
+@@ -544,37 +666,57 @@ static int ksu_selinux_hide_enable()
  
      context_write = &selinux_write_op[SEL_CONTEXT];
      pr_info("selinux_hide: context_write: 0x%lx [%pSb]\n", (unsigned long)*context_write, *context_write);
@@ -996,7 +1156,7 @@ index 1e4ee63..9eaa07a 100644
  
      return 0;
  
-@@ -585,6 +726,16 @@ unhook:
+@@ -585,6 +727,16 @@ unhook:
  
  static void ksu_selinux_hide_unhook()
  {
@@ -1013,7 +1173,7 @@ index 1e4ee63..9eaa07a 100644
      int ret;
      ksu_lsm_unhook(&selinux_inode_setxattr_hook);
      if (orig_context_write) {
-@@ -611,6 +762,7 @@ static void ksu_selinux_hide_unhook()
+@@ -611,6 +763,7 @@ static void ksu_selinux_hide_unhook()
          }
      }
      ksu_lsm_unhook(&selinux_setprocattr_hook);
@@ -1021,7 +1181,7 @@ index 1e4ee63..9eaa07a 100644
  }
  
  static void ksu_selinux_hide_disable()
-@@ -687,11 +839,15 @@ static void hook_selinux_status_open()
+@@ -687,11 +840,15 @@ static void hook_selinux_status_open()
          }
          sel_open_handle_status_slot = &ops->open;
      }
@@ -1351,7 +1511,7 @@ index 0000000..a34ec1d
 +
 +#endif
 diff --git a/kernel/policy/app_profile.c b/kernel/policy/app_profile.c
-index 01f13a2..0565ebf 100644
+index 01f13a2..2d9412c 100644
 --- a/kernel/policy/app_profile.c
 +++ b/kernel/policy/app_profile.c
 @@ -20,6 +20,8 @@
@@ -1384,11 +1544,32 @@ index 01f13a2..0565ebf 100644
 -    setup_selinux(KERNEL_SU_CONTEXT, cred);
 -    commit_creds(cred);
 +	setup_selinux(KERNEL_SU_CONTEXT, cred);
-+	commit_creds(cred);
++	ksu_commit_creds(cred);
 +	ksu_samsung_defex_sync_current();
  }
  
  void __init ksu_app_profile_init(void)
+diff --git a/kernel/selinux/selinux.c b/kernel/selinux/selinux.c
+index e5dcc4d..ad4b610 100644
+--- a/kernel/selinux/selinux.c
++++ b/kernel/selinux/selinux.c
+@@ -5,6 +5,8 @@
+ #include "linux/version.h"
+ #include "klog.h" // IWYU pragma: keep
+ #include "ksu.h"
++#include "ksu_samsung_kdp.h"
++#include "compat/samsung_defex.h"
+ 
+ /*
+  * Cached SID values for frequently checked contexts.
+@@ -232,5 +234,6 @@ void escape_to_root_for_adb_root(void)
+         abort_creds(cred);
+         return;
+     }
+-    commit_creds(cred);
++    ksu_commit_creds(cred);
++    ksu_samsung_defex_sync_current();
+ }
 diff --git a/userspace/ksud/src/cli.rs b/userspace/ksud/src/cli.rs
 index b8d01da..5f85ea5 100644
 --- a/userspace/ksud/src/cli.rs

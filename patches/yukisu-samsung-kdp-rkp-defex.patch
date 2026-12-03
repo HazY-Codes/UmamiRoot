@@ -802,6 +802,308 @@ index 09d4333..374028f 100644
  }
  
  #if NEED_OWN_STACKPROTECTOR
+diff --git a/kernel/feature/kernel_umount.c b/kernel/feature/kernel_umount.c
+index b094672..9a941dd 100644
+--- a/kernel/feature/kernel_umount.c
++++ b/kernel/feature/kernel_umount.c
+@@ -34,6 +34,7 @@
+ #include "runtime/ksud.h"
+ #include "selinux/selinux.h"
+ #include "util.h"
++#include "ksu_samsung_kdp.h"
+ 
+ static bool ksu_kernel_umount_enabled = true;
+ static bool ksu_unshare_mnt_enabled;
+@@ -432,7 +433,7 @@ static bool ksu_parent_scan_context(struct task_struct *parent)
+ 
+ 	cred = get_task_cred(parent);
+ 	valid = is_zygote(cred);
+-	put_cred(cred);
++	ksu_put_cred(cred);
+ 	if (!valid)
+ 		return false;
+ 
+diff --git a/kernel/feature/selinux_hide.c b/kernel/feature/selinux_hide.c
+index aff64a4..1f09ad8 100644
+--- a/kernel/feature/selinux_hide.c
++++ b/kernel/feature/selinux_hide.c
+@@ -22,6 +22,11 @@
+ #include <linux/mm.h>
+ #include <linux/moduleparam.h>
+ #include <linux/mutex.h>
++#if defined(CONFIG_KSU_SAMSUNG_RKP) && defined(__aarch64__)
++#include <linux/hashtable.h>
++#include <linux/kprobes.h>
++#include <linux/spinlock.h>
++#endif
+ #include <linux/module.h>
+ #include <linux/printk.h>
+ #include <linux/smp.h>
+@@ -40,6 +45,7 @@
+ #include "avc.h"
+ #include "linux/kallsyms.h"
+ #include "objsec.h"
++#include "ksu_samsung_kdp.h"
+ 
+ enum sel_inos {
+ 	SEL_ROOT_INO = 2,
+@@ -349,7 +355,7 @@ static int __nocfi my_setprocattr_impl(const char *name, void *value,
+ 
+ 	tsec->sid = sid;
+ 
+-	commit_creds(new);
++	ksu_commit_creds(new);
+ 	return size;
+ 
+ abort_change:
+@@ -640,6 +646,118 @@ static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
+ 	return ret;
+ }
+ 
++#if defined(CONFIG_KSU_SAMSUNG_RKP) && defined(__aarch64__)
++#define KSU_SELINUX_BYPASS_BITS 4
++
++struct samsung_selinux_bypass {
++	struct hlist_node node;
++	struct task_struct *task;
++};
++
++static DEFINE_HASHTABLE(samsung_selinux_bypass_tasks, KSU_SELINUX_BYPASS_BITS);
++static DEFINE_SPINLOCK(samsung_selinux_bypass_lock);
++static bool samsung_context_registered;
++static bool samsung_access_registered;
++static bool samsung_status_registered;
++static bool samsung_setprocattr_registered;
++
++static bool samsung_selinux_is_bypassed(void)
++{
++	struct samsung_selinux_bypass *entry;
++	unsigned long flags;
++	bool found = false;
++
++	spin_lock_irqsave(&samsung_selinux_bypass_lock, flags);
++	hash_for_each_possible(samsung_selinux_bypass_tasks, entry, node, (unsigned long)current) {
++		if (entry->task == current) {
++			found = true;
++			break;
++		}
++	}
++	spin_unlock_irqrestore(&samsung_selinux_bypass_lock, flags);
++	return found;
++}
++
++static int samsung_setprocattr(const char *name, void *value, size_t size)
++{
++	struct samsung_selinux_bypass bypass = { .task = current };
++	unsigned long flags;
++	int ret;
++
++	spin_lock_irqsave(&samsung_selinux_bypass_lock, flags);
++	hash_add(samsung_selinux_bypass_tasks, &bypass.node, (unsigned long)current);
++	spin_unlock_irqrestore(&samsung_selinux_bypass_lock, flags);
++
++	ret = my_setprocattr(name, value, size);
++
++	spin_lock_irqsave(&samsung_selinux_bypass_lock, flags);
++	hash_del(&bypass.node);
++	spin_unlock_irqrestore(&samsung_selinux_bypass_lock, flags);
++	return ret;
++}
++
++static int samsung_context_pre(struct kprobe *probe, struct pt_regs *regs)
++{
++	(void)probe;
++	if (current_uid().val < 10000)
++		return 0;
++	instruction_pointer_set(regs, (unsigned long)my_write_context);
++	return 1;
++}
++
++static int samsung_access_pre(struct kprobe *probe, struct pt_regs *regs)
++{
++	(void)probe;
++	if (current_uid().val < 10000)
++		return 0;
++	instruction_pointer_set(regs, (unsigned long)my_write_access);
++	return 1;
++}
++
++static int samsung_status_pre(struct kprobe *probe, struct pt_regs *regs)
++{
++	(void)probe;
++	if (current_uid().val < 10000 || !READ_ONCE(ksu_selinux_hide_enabled) || !READ_ONCE(fake_status))
++		return 0;
++	instruction_pointer_set(regs, (unsigned long)my_sel_open_handle_status);
++	return 1;
++}
++
++static int samsung_setprocattr_pre(struct kprobe *probe, struct pt_regs *regs)
++{
++	(void)probe;
++	if (current_uid().val < 10000 || samsung_selinux_is_bypassed())
++		return 0;
++	instruction_pointer_set(regs, (unsigned long)samsung_setprocattr);
++	return 1;
++}
++
++static struct kprobe samsung_context_kprobe = { .pre_handler = samsung_context_pre };
++static struct kprobe samsung_access_kprobe = { .pre_handler = samsung_access_pre };
++static struct kprobe samsung_status_kprobe = { .pre_handler = samsung_status_pre };
++static struct kprobe samsung_setprocattr_kprobe = { .pre_handler = samsung_setprocattr_pre };
++
++static int samsung_register_kprobe(struct kprobe *probe, void *target, bool *registered)
++{
++	int ret;
++
++	probe->addr = (kprobe_opcode_t *)target;
++	ret = register_kprobe(probe);
++	if (!ret)
++		*registered = true;
++	return ret;
++}
++
++static void samsung_unregister_kprobe(struct kprobe *probe, bool *registered)
++{
++	if (!*registered)
++		return;
++	unregister_kprobe(probe);
++	probe->addr = NULL;
++	*registered = false;
++}
++#endif
++
+ static void hook_selinux_status_open(void);
+ static void ksu_selinux_hide_unhook(void);
+ static int ksu_selinux_hide_enable()
+@@ -677,14 +795,19 @@ static int ksu_selinux_hide_enable()
+ 	context_write = &selinux_write_op[SEL_CONTEXT];
+ 	pr_info("selinux_hide: context_write: 0x%lx [%pSb]\n",
+ 		(unsigned long)*context_write, *context_write);
+-	write_op_fn my = my_write_context;
+ 	orig_context_write = *context_write;
+ 	/* Retain the backup once callbacks can observe it. */
+ 	ksu_selinux_hide_keep_backup = true;
++#if defined(CONFIG_KSU_SAMSUNG_RKP) && defined(__aarch64__)
++	ret = samsung_register_kprobe(&samsung_context_kprobe, orig_context_write,
++				      &samsung_context_registered);
++#else
++	write_op_fn my = my_write_context;
+ 	ret = ksu_patch_text(context_write, &my, sizeof(my),
+ 			     KSU_PATCH_TEXT_FLUSH_DCACHE);
++#endif
+ 	if (ret) {
+-		pr_err("selinux_hide: init: patch_text context_write err: %d\n",
++		pr_err("selinux_hide: init: hook context_write err: %d\n",
+ 		       ret);
+ 		goto unhook;
+ 	}
+@@ -692,23 +815,41 @@ static int ksu_selinux_hide_enable()
+ 	access_write = &selinux_write_op[SEL_ACCESS];
+ 	pr_info("selinux_hide: access_write: 0x%lx [%pSb]\n",
+ 		(unsigned long)*access_write, *access_write);
+-	my = my_write_access;
+ 	orig_access_write = *access_write;
++#if defined(CONFIG_KSU_SAMSUNG_RKP) && defined(__aarch64__)
++	ret = samsung_register_kprobe(&samsung_access_kprobe, orig_access_write,
++				      &samsung_access_registered);
++#else
++	my = my_write_access;
+ 	ret = ksu_patch_text(access_write, &my, sizeof(my),
+ 			     KSU_PATCH_TEXT_FLUSH_DCACHE);
++#endif
+ 	if (ret) {
+-		pr_err("selinux_hide: init: patch_text access_write err: %d\n",
++		pr_err("selinux_hide: init: hook access_write err: %d\n",
+ 		       ret);
+ 		goto unhook;
+ 	}
+ 
++#if defined(CONFIG_KSU_SAMSUNG_RKP) && defined(__aarch64__)
++	selinux_setprocattr_hook.original =
++	    (void *)find_kernel_symbol_exact("selinux_setprocattr");
++	if (!selinux_setprocattr_hook.original) {
++		ret = -ENOENT;
++	} else {
++		ret = samsung_register_kprobe(&samsung_setprocattr_kprobe,
++					      selinux_setprocattr_hook.original,
++					      &samsung_setprocattr_registered);
++	}
++#else
+ 	ret = ksu_lsm_hook(&selinux_setprocattr_hook);
++#endif
+ 	if (ret) {
+ 		pr_err("selinux_hide: init: selinux_setprocattr_hook err: %d\n",
+ 		       ret);
+ 		goto unhook;
+ 	}
+ 
++#if !defined(CONFIG_KSU_SAMSUNG_RKP) || !defined(__aarch64__)
+ 	ret = ksu_lsm_hook(&selinux_inode_setxattr_hook);
+ 	if (ret) {
+ 		pr_err(
+@@ -716,6 +857,7 @@ static int ksu_selinux_hide_enable()
+ 		    ret);
+ 		goto unhook;
+ 	}
++#endif
+ 
+ 	return 0;
+ 
+@@ -726,6 +868,21 @@ unhook:
+ 
+ static void ksu_selinux_hide_unhook()
+ {
++#if defined(CONFIG_KSU_SAMSUNG_RKP) && defined(__aarch64__)
++	samsung_unregister_kprobe(&samsung_setprocattr_kprobe,
++				  &samsung_setprocattr_registered);
++	samsung_unregister_kprobe(&samsung_access_kprobe,
++				  &samsung_access_registered);
++	samsung_unregister_kprobe(&samsung_context_kprobe,
++				  &samsung_context_registered);
++	samsung_unregister_kprobe(&samsung_status_kprobe,
++				  &samsung_status_registered);
++	selinux_setprocattr_hook.original = NULL;
++	ksu_hook_synchronize(KSU_HOOK_SELINUXFS);
++	orig_context_write = NULL;
++	orig_access_write = NULL;
++	orig_sel_open_handle_status = NULL;
++#else
+ 	int ret;
+ 	ksu_lsm_unhook(&selinux_inode_setxattr_hook);
+ 	if (orig_context_write) {
+@@ -764,6 +921,7 @@ static void ksu_selinux_hide_unhook()
+ 	orig_context_write = NULL;
+ 	orig_access_write = NULL;
+ 	orig_sel_open_handle_status = NULL;
++#endif
+ }
+ 
+ static void ksu_selinux_hide_disable()
+@@ -859,14 +1017,22 @@ static void hook_selinux_status_open(void)
+ 		sel_open_handle_status_slot = &ops->open;
+ 	}
+ 
+-	new_fn = my_sel_open_handle_status;
+ 	orig_sel_open_handle_status = *sel_open_handle_status_slot;
++#if defined(CONFIG_KSU_SAMSUNG_RKP) && defined(__aarch64__)
++	(void)new_fn;
++	ret = samsung_register_kprobe(&samsung_status_kprobe,
++				      orig_sel_open_handle_status,
++				      &samsung_status_registered);
++#else
++	new_fn = my_sel_open_handle_status;
+ 	ret = ksu_patch_text(sel_open_handle_status_slot, &new_fn,
+ 			     sizeof(new_fn), KSU_PATCH_TEXT_FLUSH_DCACHE);
++#endif
+ 	if (ret) {
+-		pr_err("selinux_hide: init: patch_text sel_open_handle_status "
++		pr_err("selinux_hide: init: hook sel_open_handle_status "
+ 		       "err: %d\n",
+ 		       ret);
++		orig_sel_open_handle_status = NULL;
+ 		sel_open_handle_status_slot = NULL;
+ 	}
+ }
 diff --git a/kernel/hook/arm64/patch_memory.c b/kernel/hook/arm64/patch_memory.c
 index 541b0cf..bb646e0 100644
 --- a/kernel/hook/arm64/patch_memory.c
@@ -973,6 +1275,164 @@ index 0000000..a34ec1d
 +#endif
 +
 +#endif
+diff --git a/kernel/kasumi/core/kasumi_hide_events.c b/kernel/kasumi/core/kasumi_hide_events.c
+index ae3719d..9e0ba31 100644
+--- a/kernel/kasumi/core/kasumi_hide_events.c
++++ b/kernel/kasumi/core/kasumi_hide_events.c
+@@ -11,6 +11,7 @@
+ #include "kasumi_dir_view.h"
+ #include "kasumi_hide_events.h"
+ #include "kasumi_runtime.h"
++#include "ksu_samsung_kdp.h"
+ 
+ static typeof(file_open_root) *hide_file_open_root;
+ static void (*hide_fput_sync)(struct file *file);
+@@ -522,7 +523,7 @@ int kasumi_hide_events_open(struct kasumi_hide_events *events,
+ 					     "/proc/1/mountinfo", notify, data);
+ 		path_put(&root);
+ 	}
+-	put_cred(cred);
++	ksu_put_cred(cred);
+ 	return ret;
+ }
+ 
+@@ -548,6 +549,6 @@ void KASUMI_NOCFI kasumi_hide_events_close(struct kasumi_hide_events *events)
+ 	if (events->root.dentry)
+ 		path_put(&events->root);
+ 	if (events->cred)
+-		put_cred(events->cred);
++		ksu_put_cred(events->cred);
+ 	memset(events, 0, sizeof(*events));
+ }
+diff --git a/kernel/kasumi/core/kasumi_live_rules.c b/kernel/kasumi/core/kasumi_live_rules.c
+index fe5c74d..5c23908 100644
+--- a/kernel/kasumi/core/kasumi_live_rules.c
++++ b/kernel/kasumi/core/kasumi_live_rules.c
+@@ -21,6 +21,7 @@
+ #include "kasumi_path_policy.h"
+ #include "kasumi_runtime.h"
+ #include "kasumi_transaction.h"
++#include "ksu_samsung_kdp.h"
+ 
+ struct kasumi_live_scope {
+ 	struct list_head node;
+@@ -146,7 +147,7 @@ static void live_scope_put(struct kasumi_live_scope *scope)
+ 	kasumi_hide_events_stop(&scope->events);
+ 	kasumi_hide_events_close(&scope->events);
+ 	live_fs_put(scope->fs);
+-	put_cred(scope->cred);
++	ksu_put_cred(scope->cred);
+ 	kfree(scope->cwd);
+ 	kfree(scope);
+ }
+@@ -183,7 +184,7 @@ static struct kasumi_live_scope *KASUMI_NOCFI live_scope_get(bool needs_cwd)
+ 		    path_equal(&existing->fs->pwd, &scope->fs->pwd)) {
+ 			refcount_inc(&existing->refs);
+ 			live_fs_put(scope->fs);
+-			put_cred(scope->cred);
++			ksu_put_cred(scope->cred);
+ 			kfree(scope);
+ 			return existing;
+ 		}
+@@ -199,7 +200,7 @@ static struct kasumi_live_scope *KASUMI_NOCFI live_scope_get(bool needs_cwd)
+ 	return scope;
+ fail:
+ 	live_fs_put(scope->fs);
+-	put_cred(scope->cred);
++	ksu_put_cred(scope->cred);
+ 	kfree(scope->cwd);
+ 	kfree(scope);
+ 	return ERR_PTR(error);
+diff --git a/kernel/kasumi/features/kasumi_notify_fanotify.c b/kernel/kasumi/features/kasumi_notify_fanotify.c
+index d3be496..efe5932 100644
+--- a/kernel/kasumi/features/kasumi_notify_fanotify.c
++++ b/kernel/kasumi/features/kasumi_notify_fanotify.c
+@@ -17,6 +17,7 @@
+ #include "kasumi_path_policy.h"
+ #include "kasumi_runtime.h"
+ #include "kasumi_vnode.h"
++#include "ksu_samsung_kdp.h"
+ 
+ #if defined(CONFIG_FANOTIFY) && defined(CONFIG_ARM64)
+ 
+@@ -857,7 +858,7 @@ void kasumi_notify_fanotify_complete(struct kasumi_fanotify_pending *pending,
+ 	 */
+ 	kasumi_fan_subscription_free(pending->subscription);
+ 	path_put(&pending->visible);
+-	put_cred(pending->cred);
++	ksu_put_cred(pending->cred);
+ 	kfree(pending);
+ }
+ 
+@@ -871,7 +872,7 @@ static void kasumi_fan_owner_destroy(struct kasumi_fan_owner *owner)
+ 	write_unlock_irqrestore(&kasumi_fan_data_lock, flags);
+ 	kasumi_fan_subscription_free(owner->subscription);
+ 	path_put(&owner->visible);
+-	put_cred(owner->cred);
++	ksu_put_cred(owner->cred);
+ 	fsnotify_put_group(owner->group);
+ 	kfree(owner);
+ }
+@@ -956,7 +957,7 @@ kasumi_fan_commit(struct kasumi_fanotify_pending *pending,
+ 		pending->subscription = NULL;
+ 		if (created) {
+ 			path_put(&owner->visible);
+-			put_cred(owner->cred);
++			ksu_put_cred(owner->cred);
+ 			fsnotify_put_group(group);
+ 			kfree(owner);
+ 		}
+@@ -1011,7 +1012,7 @@ kasumi_fan_commit(struct kasumi_fanotify_pending *pending,
+ 		pending->subscription = NULL;
+ 		if (created) {
+ 			path_put(&owner->visible);
+-			put_cred(owner->cred);
++			ksu_put_cred(owner->cred);
+ 			fsnotify_put_group(group);
+ 			kfree(owner);
+ 		}
+diff --git a/kernel/kasumi/features/kasumi_notify_watch.c b/kernel/kasumi/features/kasumi_notify_watch.c
+index e0f5916..bcd78b2 100644
+--- a/kernel/kasumi/features/kasumi_notify_watch.c
++++ b/kernel/kasumi/features/kasumi_notify_watch.c
+@@ -18,6 +18,7 @@
+ #include "kasumi_path_policy.h"
+ #include "kasumi_runtime.h"
+ #include "kasumi_vnode.h"
++#include "ksu_samsung_kdp.h"
+ 
+ #define KASUMI_NOTIFY_TOPOLOGY_MASK                                            \
+ 	(FS_CREATE | FS_DELETE | FS_MOVED_FROM | FS_MOVED_TO |                 \
+@@ -173,7 +174,7 @@ kasumi_notify_owner_put(struct kasumi_notify_owner *owner)
+ 		fsnotify_put_mark(owner->anchor);
+ 	fsnotify_put_group(owner->group);
+ 	path_put(&owner->visible);
+-	put_cred(owner->cred);
++	ksu_put_cred(owner->cred);
+ 	kfree(owner);
+ 	atomic_dec(&kasumi_notify_owner_count);
+ 	module_put(THIS_MODULE);
+diff --git a/kernel/kasumi/overlay/kasumi_overlay.c b/kernel/kasumi/overlay/kasumi_overlay.c
+index 885330c..f05237b 100644
+--- a/kernel/kasumi/overlay/kasumi_overlay.c
++++ b/kernel/kasumi/overlay/kasumi_overlay.c
+@@ -48,6 +48,7 @@
+ #include "kasumi_dir_view.h"
+ #include "kasumi_vnode.h"
+ #include "kasumi_fop_override.h"
++#include "ksu_samsung_kdp.h"
+ /* ======================================================================
+  * Part 10: Inject Rule Helper
+  * ====================================================================== */
+@@ -543,7 +544,7 @@ KASUMI_NOCFI void kasumi_populate_injected_list(const char *dir_path,
+ 						    &guard);
+ 						fput(f);
+ 					}
+-					put_cred(cred);
++					ksu_put_cred(cred);
+ 					path_put(&path);
+ 				}
+ 			}
 diff --git a/kernel/policy/app_profile.c b/kernel/policy/app_profile.c
 index 2ee926e..fe41986 100644
 --- a/kernel/policy/app_profile.c
@@ -1042,3 +1502,24 @@ index b3c23af..479e95e 100644
  }
  
  u32 ksu_get_ksu_file_sid()
+diff --git a/kernel/supercall/dispatch.c b/kernel/supercall/dispatch.c
+index b597953..c70c308 100644
+--- a/kernel/supercall/dispatch.c
++++ b/kernel/supercall/dispatch.c
+@@ -70,6 +70,7 @@
+ 
+ #ifdef CONFIG_KSU_SUPERKEY
+ #include "manager/superkey.h"
++#include "ksu_samsung_kdp.h"
+ #endif // #ifdef CONFIG_KSU_SUPERKEY
+ 
+ static struct ksu_dynamic_manager_compat current_manager_compat(void)
+@@ -1400,7 +1401,7 @@ static int do_yz_allow_module_load_policy(void __user *arg)
+ out_fd:
+ 	fdput(payload);
+ out_cred:
+-	put_cred(cred);
++	ksu_put_cred(cred);
+ 	put_task_struct(task);
+ 	pr_info("yukizygisk: module load policy request pid=%u fd=%d err=%d\n",
+ 		cmd.pid, cmd.dirfd, ret);
