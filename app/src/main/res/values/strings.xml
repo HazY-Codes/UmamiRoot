@@ -62,7 +62,7 @@
     <string name="manager_not_installed">KernelSU manager not installed — root is active for this boot</string>
 
     <!-- Bottom app switcher -->
-    <string name="tab_uniroot">UniRoot</string>
+    <string name="tab_uniroot">UmamiRoot</string>
     <string name="tab_logs">Logs</string>
     <string name="logs_empty">No logs yet — run the exploit first.</string>
 

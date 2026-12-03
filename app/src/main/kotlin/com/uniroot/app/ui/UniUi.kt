@@ -244,18 +244,18 @@ private fun umamiDarkColorScheme() = darkColorScheme(
     onPrimary = Color(0xFF0B291E),
     primaryContainer = Color(0xFF1C4736),
     onPrimaryContainer = Color(0xFFCFF7E5),
-    secondary = Color(0xFF93B7FF),
-    onSecondary = Color(0xFF0D244D),
-    secondaryContainer = Color(0xFF253D6E),
-    onSecondaryContainer = Color(0xFFD8E4FF),
+    secondary = Color(0xFF80DCB4),
+    onSecondary = Color(0xFF0B291E),
+    secondaryContainer = Color(0xFF1C4736),
+    onSecondaryContainer = Color(0xFFCFF7E5),
     background = Color(0xFF1B1D24),
     onBackground = Color(0xFFE3E6F0),
     onBackgroundVariant = Color(0xFFB5BCD0),
-    surface = Color(0xFF20232C),
+    surface = Color(0xFF1E2024),
     onSurface = Color(0xFFE3E6F0),
-    surfaceContainer = Color(0xFF252935),
-    surfaceContainerHigh = Color(0xFF2D3140),
-    surfaceContainerHighest = Color(0xFF34394A),
+    surfaceContainer = Color(0xFF1E2024),
+    surfaceContainerHigh = Color(0xFF282B31),
+    surfaceContainerHighest = Color(0xFF30343C),
     onSurfaceContainer = Color(0xFFE3E6F0),
     onSurfaceContainerVariant = Color(0xFFB5BCD0),
     onSurfaceSecondary = Color(0xFFB5BCD0),
@@ -274,10 +274,10 @@ private fun umamiLightColorScheme() = lightColorScheme(
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFC8F3DF),
     onPrimaryContainer = Color(0xFF082E1E),
-    secondary = Color(0xFF2B5AC2),
+    secondary = Color(0xFF176E4A),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFD7E4FF),
-    onSecondaryContainer = Color(0xFF0A2354),
+    secondaryContainer = Color(0xFFC8F3DF),
+    onSecondaryContainer = Color(0xFF082E1E),
     background = Color(0xFFF6F8FC),
     onBackground = Color(0xFF181C24),
     onBackgroundVariant = Color(0xFF454C5E),
@@ -316,7 +316,7 @@ internal fun UniApp(
             modifier = Modifier.fillMaxSize(),
             topBar = {
                 TopAppBar(
-                    title = "UniRoot",
+                    title = "UmamiRoot",
                     scrollBehavior = scrollBehavior,
                     actions = {
                         SettingsMenu(
@@ -1471,9 +1471,16 @@ private fun KernelManagerCard(
     actions: UniActions,
     modifier: Modifier = Modifier,
 ) {
-    val managers = KernelManagerType.entries
-    val selected = KernelManagerType.fromId(state.kernelManagerId)
-    val selectedIdx = managers.indexOf(selected).coerceAtLeast(0)
+    val flavorManager = when (state.ksuFlavor) {
+        "kernelsu_next" -> KernelManagerType.KERNELSU_NEXT
+        "sukisu_nova" -> KernelManagerType.SUKISU_NOVA
+        "yukisu" -> KernelManagerType.YUKISU
+        else -> KernelManagerType.KERNELSU
+    }
+    val selected = KernelManagerType.fromId(state.kernelManagerId).let {
+        if (it == KernelManagerType.AUTO) flavorManager else it
+    }
+    var showCustomManagerEditor by rememberSaveable { mutableStateOf(false) }
     var customPkgDraft by rememberSaveable(state.customManagerPackage) {
         mutableStateOf(state.customManagerPackage)
     }
@@ -1482,123 +1489,112 @@ private fun KernelManagerCard(
     }
 
     Card(modifier = modifier) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            OverlaySpinnerPreference(
-                title = "Kernel manager",
-                items = managers.map { DropdownItem(icon = null, title = it.displayName) },
-                selectedIndex = selectedIdx,
-                showValue = true,
-                onSelectedIndexChange = { idx ->
-                    managers.getOrNull(idx)?.let { actions.onKernelManagerChanged(it.id) }
-                },
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (state.detectedManagerStatus.isNotBlank()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (selected.githubRepos.isNotEmpty()) {
+                if (state.managerFetchStatus.isNotBlank()) {
                     Text(
-                        text = state.detectedManagerStatus,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                        text = state.managerFetchStatus,
+                        fontSize = 11.sp,
+                        color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f),
                     )
+                }
+                TextButton(
+                    text = if (state.managerFetchRunning) {
+                        "Downloading ${selected.displayName} APK…"
+                    } else {
+                        "Download ${selected.displayName} APK"
+                    },
+                    enabled = !state.managerFetchRunning,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = actions::onFetchManagerKsud,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TextButton(
+                    text = if (state.customKsudStatus.isNotBlank()) "Replace custom ksud" else "Custom ksud",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = { ksudPicker.launch(arrayOf("*/*")) },
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    text = if (state.customManagerPackage.isNotBlank()) "Custom manager ✓" else "Custom manager",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = { showCustomManagerEditor = !showCustomManagerEditor },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (state.customKsudStatus.isNotBlank()) {
+                TextButton(
+                    text = "Reset to KDP ksud",
+                    onClick = actions::onClearCustomKsud,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (showCustomManagerEditor) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextField(
+                        value = customPkgDraft,
+                        onValueChange = { customPkgDraft = it },
+                        label = "Manager package ID",
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        text = stringResource(R.string.save),
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = {
+                            val pkg = customPkgDraft.trim()
+                            actions.onKernelManagerChanged(
+                                if (pkg.isNotBlank()) KernelManagerType.CUSTOM.id else KernelManagerType.AUTO.id,
+                            )
+                            actions.onCustomManagerPackageChanged(pkg)
+                            showCustomManagerEditor = false
+                        },
+                    )
+                }
+            }
+            if (state.newMethod) {
+                val activeKdpLabel = when (state.ksuFlavor) {
+                    "kernelsu_next" -> {
+                        val label = state.ksudNextProfiles.firstOrNull { it.id == state.ksudNextProfileId }?.label
+                            ?: state.ksudNextProfiles.firstOrNull()?.label ?: "bundled Next"
+                        "Using KDP ksud: $label (KernelSU Next)"
+                    }
+                    "sukisu_nova" -> {
+                        val label = state.ksudSukisuProfiles.firstOrNull { it.id == state.ksudSukisuProfileId }?.label
+                            ?: state.ksudSukisuProfiles.firstOrNull()?.label ?: "bundled SukiSU-Nova"
+                        "Using KDP ksud: $label (SukiSU-Nova)"
+                    }
+                    "yukisu" -> {
+                        val label = state.ksudYukisuProfiles.firstOrNull { it.id == state.ksudYukisuProfileId }?.label
+                            ?: state.ksudYukisuProfiles.firstOrNull()?.label
+                        if (label != null) "Using ksud: $label (YukiSU)" else "No YukiSU profile downloaded yet"
+                    }
+                    else -> {
+                        val label = state.ksudClassicProfiles.firstOrNull { it.id == state.ksudClassicProfileId }?.label
+                            ?: state.ksudClassicProfiles.firstOrNull()?.label ?: "bundled Classic"
+                        "Using KDP ksud: $label (KernelSU Classic)"
+                    }
                 }
                 Text(
-                    text = selected.summary,
+                    text = state.customKsudStatus.ifBlank { activeKdpLabel },
                     fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.primary,
                 )
-                if (selected == KernelManagerType.CUSTOM) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TextField(
-                            value = customPkgDraft,
-                            onValueChange = { customPkgDraft = it },
-                            label = "Manager package ID",
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(
-                            text = stringResource(R.string.save),
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                            onClick = { actions.onCustomManagerPackageChanged(customPkgDraft.trim()) },
-                        )
-                    }
-                }
-                if (selected.githubRepos.isNotEmpty()) {
-                    if (state.managerFetchStatus.isNotBlank()) {
-                        Text(
-                            text = state.managerFetchStatus,
-                            fontSize = 11.sp,
-                            color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-                        )
-                    }
-                    TextButton(
-                        text = if (state.managerFetchRunning) {
-                            "Downloading ${selected.displayName} APK…"
-                        } else {
-                            "Download ${selected.displayName} APK"
-                        },
-                        enabled = !state.managerFetchRunning,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        onClick = actions::onFetchManagerKsud,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (state.newMethod) {
-                    val activeKdpLabel = when (state.ksuFlavor) {
-                        "kernelsu_next" -> {
-                            val label = state.ksudNextProfiles.firstOrNull { it.id == state.ksudNextProfileId }?.label
-                                ?: state.ksudNextProfiles.firstOrNull()?.label ?: "bundled Next"
-                            "Using KDP ksud: $label (KernelSU Next)"
-                        }
-                        "sukisu_nova" -> {
-                            val label = state.ksudSukisuProfiles.firstOrNull { it.id == state.ksudSukisuProfileId }?.label
-                                ?: state.ksudSukisuProfiles.firstOrNull()?.label ?: "bundled SukiSU-Nova"
-                            "Using KDP ksud: $label (SukiSU-Nova)"
-                        }
-                        "yukisu" -> {
-                            val label = state.ksudYukisuProfiles.firstOrNull { it.id == state.ksudYukisuProfileId }?.label
-                                ?: state.ksudYukisuProfiles.firstOrNull()?.label
-                            if (label != null) "Using ksud: $label (YukiSU)" else "No YukiSU profile downloaded yet"
-                        }
-                        else -> {
-                            val label = state.ksudClassicProfiles.firstOrNull { it.id == state.ksudClassicProfileId }?.label
-                                ?: state.ksudClassicProfiles.firstOrNull()?.label ?: "bundled Classic"
-                            "Using KDP ksud: $label (KernelSU Classic)"
-                        }
-                    }
-                    Text(
-                        text = state.customKsudStatus.ifBlank { activeKdpLabel },
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.primary,
-                    )
-                    if (selected.prefersCustomKsud || state.customKsudStatus.isNotBlank()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            TextButton(
-                                text = if (state.customKsudStatus.isNotBlank()) "Replace custom ksud" else "Import custom ksud (optional)",
-                                onClick = { ksudPicker.launch(arrayOf("*/*")) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (state.customKsudStatus.isNotBlank()) {
-                                TextButton(
-                                    text = "Use KDP ksud",
-                                    onClick = actions::onClearCustomKsud,
-                                )
-                            }
-                        }
-                    }
-                }
             }
         }
     }
@@ -1850,20 +1846,38 @@ private fun RunButton(
     onRun: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    TextButton(
-        text = stringResource(
-            when {
-                running -> R.string.action_running
-                rooted -> R.string.action_already_root
-                else -> R.string.action_run
-            }
-        ),
-        // Rooted = a status, not an action: "Already root" is not clickable.
-        enabled = !running && !rooted && supported,
-        colors = ButtonDefaults.textButtonColorsPrimary(),
-        onClick = onRun,
-        modifier = modifier,
-    )
+    val clickable = !running && !rooted && supported
+    val bg = if (supported || rooted) {
+        MiuixTheme.colorScheme.primary
+    } else {
+        MiuixTheme.colorScheme.surfaceContainerHigh
+    }
+    val fg = if (supported || rooted) {
+        MiuixTheme.colorScheme.onPrimary
+    } else {
+        MiuixTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .clickable(enabled = clickable) { onRun() }
+            .padding(vertical = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(
+                when {
+                    running -> R.string.action_running
+                    rooted -> R.string.action_already_root
+                    else -> R.string.action_run
+                }
+            ),
+            color = fg,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
 }
 
 @Composable
