@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -1847,20 +1848,32 @@ private fun RunButton(
     modifier: Modifier = Modifier,
 ) {
     val clickable = !running && !rooted && supported
-    val bg = if (supported || rooted) {
+    val activeStyle = supported && !rooted
+    val bg = if (activeStyle) {
         MiuixTheme.colorScheme.primary
     } else {
         MiuixTheme.colorScheme.surfaceContainerHigh
     }
-    val fg = if (supported || rooted) {
+    val fg = if (activeStyle) {
         MiuixTheme.colorScheme.onPrimary
     } else {
-        MiuixTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+        MiuixTheme.colorScheme.onSurface.copy(alpha = 0.45f)
     }
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
+            .then(
+                if (!activeStyle) {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = MiuixTheme.colorScheme.outline.copy(alpha = 0.25f),
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .clickable(enabled = clickable) { onRun() }
             .padding(vertical = 14.dp),
         contentAlignment = Alignment.Center,
