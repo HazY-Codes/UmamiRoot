@@ -109,30 +109,16 @@ class MainActivity : ComponentActivity(), Shizuku.OnRequestPermissionResultListe
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         engine = RootEngine(applicationContext)
-        engine.initialize()
         Shizuku.addRequestPermissionResultListener(this)
         useLatestKsu = engine.useLatestKsu
-        latestKsuTag = engine.latestKsuTag()
         autoRootOnBoot = engine.autoRootOnBoot
         ksuFlavor = engine.ksuFlavor.takeIf { it in setOf("kernelsu", "kernelsu_next", "sukisu_nova", "yukisu") } ?: "kernelsu"
         ksuNextMode = ksuFlavor == "kernelsu_next"
         kernelManagerId = engine.kernelManagerId
         customManagerPackage = engine.customManagerPackage
-        // New méthode : profils ksud embarqués + sélection persistée.
-        ksudNextProfiles = KsudNextProfiles.list(this)
-        ksudNextProfileId = KsudNextProfiles.selected(this)?.id ?: ""
-        ksudClassicProfiles = KsudClassicProfiles.list(this)
-        ksudClassicProfileId = KsudClassicProfiles.selected(this)?.id ?: ""
-        ksudSukisuProfiles = com.uniroot.app.newmethod.SukisuNovaProfiles.list(this)
-        ksudSukisuProfileId = com.uniroot.app.newmethod.SukisuNovaProfiles.selected(this)?.id ?: ""
-        ksudYukisuProfiles = com.uniroot.app.newmethod.YukisuProfiles.list(this)
-        ksudYukisuProfileId = com.uniroot.app.newmethod.YukisuProfiles.selected(this)?.id ?: ""
         val appPrefs = getSharedPreferences("uniroot_prefs", MODE_PRIVATE)
-        newMethod = if (appPrefs.contains("root_method_new")) {
-            appPrefs.getBoolean("root_method_new", false)
-        } else {
-            engine.detectDevice().matchedProfileName == null &&
-                com.uniroot.app.engine.DeviceInfoPanel.dirtyFragRootability(this).rootable
+        if (appPrefs.contains("root_method_new")) {
+            newMethod = appPrefs.getBoolean("root_method_new", false)
         }
         newMethodBootEnabled = runCatching {
             packageManager.getComponentEnabledSetting(
@@ -143,13 +129,60 @@ class MainActivity : ComponentActivity(), Shizuku.OnRequestPermissionResultListe
         newMethodSoftReboot = createDeviceProtectedStorageContext()
             .getSharedPreferences(com.uniroot.app.newmethod.NewMethodBootReceiver.PREFS, MODE_PRIVATE)
             .getBoolean(com.uniroot.app.newmethod.NewMethodBootReceiver.PREF_AUTO_SOFT_REBOOT, true)
-        runLogs = engine.listRunLogs()
-        refreshInstantRootState()
-        refreshDevice()
-        refreshKernelManagerState()
-        refreshDeviceInfoPanel()
-        refreshProfiles()
-        checkRootMyGalaxy(silent = true)
+
+        // Hydrate engine, bundled assets, profiles, and root/device probes off the UI thread
+        // so setContent{} renders immediately without freezing on the Android splash screen.
+        lifecycleScope.launch {
+            val initResult = withContext(Dispatchers.IO) {
+                runCatching { engine.initialize() }
+                val latestTag = runCatching { engine.latestKsuTag() }.getOrDefault("")
+                val nextList = runCatching { KsudNextProfiles.list(this@MainActivity) }.getOrDefault(emptyList())
+                val nextSel = runCatching { KsudNextProfiles.selected(this@MainActivity)?.id ?: "" }.getOrDefault("")
+                val classicList = runCatching { KsudClassicProfiles.list(this@MainActivity) }.getOrDefault(emptyList())
+                val classicSel = runCatching { KsudClassicProfiles.selected(this@MainActivity)?.id ?: "" }.getOrDefault("")
+                val sukisuList = runCatching { com.uniroot.app.newmethod.SukisuNovaProfiles.list(this@MainActivity) }.getOrDefault(emptyList())
+                val sukisuSel = runCatching { com.uniroot.app.newmethod.SukisuNovaProfiles.selected(this@MainActivity)?.id ?: "" }.getOrDefault("")
+                val yukisuList = runCatching { com.uniroot.app.newmethod.YukisuProfiles.list(this@MainActivity) }.getOrDefault(emptyList())
+                val yukisuSel = runCatching { com.uniroot.app.newmethod.YukisuProfiles.selected(this@MainActivity)?.id ?: "" }.getOrDefault("")
+                val logsList = runCatching { engine.listRunLogs() }.getOrDefault(emptyList())
+                val autoNewMethod = if (appPrefs.contains("root_method_new")) {
+                    appPrefs.getBoolean("root_method_new", false)
+                } else {
+                    runCatching {
+                        engine.detectDevice().matchedProfileName == null &&
+                            com.uniroot.app.engine.DeviceInfoPanel.dirtyFragRootability(this@MainActivity).rootable
+                    }.getOrDefault(true)
+                }
+                Triple(
+                    listOf(latestTag, nextSel, classicSel, sukisuSel, yukisuSel),
+                    listOf(nextList, classicList, sukisuList, yukisuList, logsList),
+                    autoNewMethod,
+                )
+            }
+            val (tags, lists, autoNewMethod) = initResult
+            latestKsuTag = tags[0]
+            @Suppress("UNCHECKED_CAST")
+            ksudNextProfiles = lists[0] as List<KsudNextProfile>
+            ksudNextProfileId = tags[1]
+            @Suppress("UNCHECKED_CAST")
+            ksudClassicProfiles = lists[1] as List<KsudClassicProfiles.ClassicProfile>
+            ksudClassicProfileId = tags[2]
+            @Suppress("UNCHECKED_CAST")
+            ksudSukisuProfiles = lists[2] as List<KsudNextProfile>
+            ksudSukisuProfileId = tags[3]
+            @Suppress("UNCHECKED_CAST")
+            ksudYukisuProfiles = lists[3] as List<KsudNextProfile>
+            ksudYukisuProfileId = tags[4]
+            @Suppress("UNCHECKED_CAST")
+            runLogs = lists[4] as List<RunLogFile>
+            newMethod = autoNewMethod
+            refreshInstantRootState()
+            refreshDevice()
+            refreshKernelManagerState()
+            refreshDeviceInfoPanel()
+            refreshProfiles()
+            checkRootMyGalaxy(silent = true)
+        }
         setContent {
             @Suppress("UNUSED_EXPRESSION") permissionTick
             val context = LocalContext.current

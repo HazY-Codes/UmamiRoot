@@ -3,6 +3,12 @@
 All notable changes to **UmamiRoot** are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [6.3.6] - 2026-12-04
+
+### Fixed
+- **Splash-screen freeze on launch (`MainActivity.kt`, `RootEngine.kt`):** Moved `engine.initialize()`, bundled asset MD5 checks, profile listing, and `su -c id` probes off the main UI thread into `Dispatchers.IO` so `setContent {}` renders immediately without hanging on the Android splash screen.
+- **Non-blocking `rootAlive()` (`RootEngine.kt`):** Fast-paths via `BootRootState.isRootedThisBoot()` before spawning `su`, redirects stderr, reduces timeout to 2s, and uses `destroyForcibly()` so a stuck `su` process can never deadlock startup.
+
 ## [6.3.5] - 2026-12-04
 
 ### Fixed

@@ -340,17 +340,28 @@ class RootEngine(private val context: Context) {
      *    itself has not been granted su, and resets automatically on a real reboot.
      */
     fun rootAlive(): Boolean {
+        // Fast path: if we already recorded a successful root for this exact kernel boot_id,
+        // return immediately without blocking on a subprocess.
+        if (BootRootState.isRootedThisBoot(context)) {
+            return true
+        }
         val suOk = runCatching {
-            val p = ProcessBuilder("su", "-c", "id").start()
-            val done = p.waitFor(4, java.util.concurrent.TimeUnit.SECONDS)
-            if (!done) { runCatching { p.destroy() }; false }
-            else p.inputStream.bufferedReader().use { it.readText() }.contains("uid=0")
+            val p = ProcessBuilder("su", "-c", "id")
+                .redirectErrorStream(true)
+                .start()
+            val done = p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+            if (!done) {
+                runCatching { p.destroyForcibly() }
+                false
+            } else {
+                p.inputStream.bufferedReader().use { it.readText() }.contains("uid=0")
+            }
         }.getOrDefault(false)
         if (suOk) {
             BootRootState.markRooted(context, loadedKsuFlavor())
             return true
         }
-        return BootRootState.isRootedThisBoot(context)
+        return false
     }
 
     fun markRooted(profileName: String, explicitFlavor: String? = null) {
