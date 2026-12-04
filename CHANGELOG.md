@@ -5,12 +5,20 @@ Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATC
 
 ## [6.3.5] - 2026-12-04
 
+### Fixed
+- **YukiSU `ksud exited with error` (`DFBridge.java`):** Routed `yukisu` through `libexpnext.so` (plain `late-load` without `--ro-partitions` or `--soft-reboot`), fixing immediate CLI rejection by YukiSU `v1.9.0` `ksud`.
+
+### Added
+- Bundled YukiSU `v1.9.0` Samsung KDP + Kasumi + `YukiZygisk` `ksud` directly into `assets/df/ksud-yukisu/1.9.0-kdp-samsung`.
+- Added [`KDP_CATALOG.md`](./KDP_CATALOG.md) cataloging all Samsung KDP/RKP/DEFEX `.ko` modules and `ksud` builds separately from GitHub Releases.
+- Added [`.github/workflows/release-umamiroot.yml`](./.github/workflows/release-umamiroot.yml) so GitHub Releases publishes **UmamiRoot APKs** exclusively (KDP workflows now upload as CI artifacts instead of cluttering Releases).
+
 ### Changed
 - **Unified raw-DEFLATE scan + in-place Samsung KDP `.ko` injection (`DfKsudUpdater.kt`):**
   - **SukiSU-Nova:** Now pulls official upstream `SukiSU-Nova/SukiSU-Nova` `ksud` (preserving official `BuiltZygisk`, `ksuinit`, etc.) and patches all 8 embedded raw-DEFLATE `.ko` slots in-place with our refreshed `assets/df/sukisu-nova/*.ko` Samsung KDP/RKP/DEFEX modules (from `sukisu-kdp-20261204-045649`), verified with +26–41 KB deflate slack on every KMI.
   - **KernelSU Classic:** Refreshed `assets/df/samsung-ko-classic/*.ko` from `ksu-v3.3.1-kdp-20261203-171548` (with `selinux_hide` RKP kprobe fallback) for on-device deflate-patching.
   - **Third-party Rust managers (`BakaSU`, `RKSU/WildKSU`, `KowSU`):** Unconditionally scan embedded raw-DEFLATE `.ko` slots for `ksu_samsung_kdp_init` / `ksu_samsung_defex_init` symbols and apply in-place Samsung KDP `.ko` injection whenever missing (instead of blindly trusting release filename tags).
-  - **YukiSU (`SolidXz` + SHA-256):** Added `SolidXz` magic verification in `runYukisu` (YukiSU C++ `ksud` packs LKMs into a single SHA-256-verified XZ stream rather than raw-DEFLATE, so it continues using our CI-built Samsung KDP + `YukiZygisk` binary).
+  - **YukiSU (`SolidXz` + SHA-256):** Added `SolidXz` magic verification in `runYukisu` (YukiSU C++ `ksud` packs LKMs into a single SHA-256-verified XZ stream rather than raw-DEFLATE, so it uses our bundled/CI-built Samsung KDP + `YukiZygisk` binary).
 
 ## [6.3.4] - 2026-12-04
 

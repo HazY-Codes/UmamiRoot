@@ -29,11 +29,14 @@ public final class DFBridge {
 
     private DFBridge() {}
 
+    private static boolean usesNextEngine(String flavor) {
+        return "kernelsu_next".equals(flavor) || "yukisu".equals(flavor);
+    }
+
     /** Returns true if a different native engine library is already loaded in this process. */
     public static synchronized boolean needsRestartForFlavor(String flavor) {
         if (loadedNext == null) return false;
-        boolean wantNext = "kernelsu_next".equals(flavor);
-        return loadedNext != wantNext;
+        return loadedNext != usesNextEngine(flavor);
     }
 
     /** Loads the flavor-matching native engine (same JNI symbol in both). */
@@ -42,7 +45,7 @@ public final class DFBridge {
             if (loadedNext == next) return;
             throw new IllegalStateException(
                     "Native engine already loaded for "
-                            + (loadedNext ? "KernelSU Next (libexpnext)" : "Classic (libexp)")
+                            + (loadedNext ? "KernelSU Next / YukiSU (libexpnext)" : "Classic / SukiSU (libexp)")
                             + " — restart app to switch engine");
         }
         System.loadLibrary(next ? "expnext" : "exp");
@@ -50,7 +53,7 @@ public final class DFBridge {
     }
 
     public static synchronized void load(String flavor) {
-        load("kernelsu_next".equals(flavor));
+        load(usesNextEngine(flavor));
     }
 
     public static native int nativeRunAll(IReporter reporter, int encapPort, int spi,
