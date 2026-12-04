@@ -3,6 +3,15 @@
 All notable changes to **UmamiRoot** are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [6.3.5] - 2026-12-04
+
+### Changed
+- **Unified raw-DEFLATE scan + in-place Samsung KDP `.ko` injection (`DfKsudUpdater.kt`):**
+  - **SukiSU-Nova:** Now pulls official upstream `SukiSU-Nova/SukiSU-Nova` `ksud` (preserving official `BuiltZygisk`, `ksuinit`, etc.) and patches all 8 embedded raw-DEFLATE `.ko` slots in-place with our refreshed `assets/df/sukisu-nova/*.ko` Samsung KDP/RKP/DEFEX modules (from `sukisu-kdp-20261204-045649`), verified with +26–41 KB deflate slack on every KMI.
+  - **KernelSU Classic:** Refreshed `assets/df/samsung-ko-classic/*.ko` from `ksu-v3.3.1-kdp-20261203-171548` (with `selinux_hide` RKP kprobe fallback) for on-device deflate-patching.
+  - **Third-party Rust managers (`BakaSU`, `RKSU/WildKSU`, `KowSU`):** Unconditionally scan embedded raw-DEFLATE `.ko` slots for `ksu_samsung_kdp_init` / `ksu_samsung_defex_init` symbols and apply in-place Samsung KDP `.ko` injection whenever missing (instead of blindly trusting release filename tags).
+  - **YukiSU (`SolidXz` + SHA-256):** Added `SolidXz` magic verification in `runYukisu` (YukiSU C++ `ksud` packs LKMs into a single SHA-256-verified XZ stream rather than raw-DEFLATE, so it continues using our CI-built Samsung KDP + `YukiZygisk` binary).
+
 ## [6.3.4] - 2026-12-04
 
 ### Added

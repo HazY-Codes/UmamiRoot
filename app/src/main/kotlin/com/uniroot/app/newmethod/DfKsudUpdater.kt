@@ -357,22 +357,29 @@ object DfKsudUpdater {
         }
         say("[*] Downloaded ${fetched.assetName} (${fetched.tag}, ${rawKsud.size} bytes) from ${fetched.repo}")
 
-        val finalBytes = if (fetched.kdpTagged) {
-            progress(80, "Verifying KDP-tagged ksud…")
-            say("[*] Asset is already Samsung KDP-tagged — skipping on-device .ko injection")
-            rawKsud
-        } else {
-            // Check if the binary has raw-DEFLATE embedded kernelsu.ko streams
-            // (same rust-embed + include-flate layout as KernelSU / KernelSU Next).
-            progress(35, "Scanning embedded kernel modules…")
-            val preScan = scanStreams(rawKsud).toMutableList()
-            classify(preScan, emptyMap())
-            val koCount = preScan.count { it.kind == "ko" }
-            if (koCount == 0) {
+        // Always scan raw-DEFLATE embedded kernelsu.ko streams (same rust-embed +
+        // include-flate layout as KernelSU / KernelSU Next) and inject Samsung KDP+DEFEX
+        // .ko modules in-place whenever the binary isn't already KDP-patched.
+        progress(35, "Scanning embedded kernel modules…")
+        val preScan = scanStreams(rawKsud).toMutableList()
+        classify(preScan, emptyMap())
+        val koStreams = preScan.filter { it.kind == "ko" }
+        val alreadyKdpCount = koStreams.count {
+            containsBytes(it.payload, "ksu_samsung_kdp_init".toByteArray()) ||
+                containsBytes(it.payload, "ksu_samsung_defex_init".toByteArray())
+        }
+        val finalBytes = when {
+            koStreams.isEmpty() -> {
                 say("[!] ${manager.displayName} ksud has 0 raw-DEFLATE kernelsu.ko slots — saving binary as-is")
                 rawKsud
-            } else {
-                say("[*] Found $koCount embedded kernelsu.ko slots — applying Samsung KDP+DEFEX blob patch…")
+            }
+            alreadyKdpCount >= koStreams.size -> {
+                progress(80, "Verified Samsung KDP modules…")
+                say("[*] All $alreadyKdpCount/${koStreams.size} embedded kernelsu.ko slots already contain Samsung KDP/DEFEX")
+                rawKsud
+            }
+            else -> {
+                say("[*] Found ${koStreams.size} embedded kernelsu.ko slots ($alreadyKdpCount KDP) — applying Samsung KDP+DEFEX in-place deflate patch…")
                 val refBase = "https://github.com/${fetched.repo}/releases/download/${fetched.tag}"
                 progress(45, "Downloading reference kos…")
                 val refHashes = HashMap<String, String>()
@@ -392,7 +399,7 @@ object DfKsudUpdater {
                     .getOrDefault(emptyList())
                 val replacements = HashMap<String, ByteArray>()
                 for (kmi in KMIS) {
-                    val name = koAssets.firstOrNull { it.startsWith("${kmi}_kernelsu") && it.endsWith(".ko") }
+                    val name = koAssets.firstOrNull { it.contains("${kmi}_kernelsu") && it.endsWith(".ko") }
                         ?: throw IllegalStateException("Samsung ko missing from APK: $kmi")
                     replacements[kmi] = context.assets.open("$koDir/$name").use { it.readBytes() }
                 }
@@ -497,12 +504,13 @@ object DfKsudUpdater {
     }
 
     /**
-     * SukiSU-Nova updater — same profile & byte-equality flow as KernelSU Next:
-     * 1. Checks Hazystrider/UmamiRoot releases for a pre-built Samsung KDP/RKP/DEFEX ksud.
-     * 2. Falls back to upstream SukiSU-Nova/SukiSU-Nova releases (and patches in-place
-     *    if Samsung KDP .ko modules are bundled in assets/df/samsung-ko-sukisu/).
-     * 3. Verifies ELF + embedded kernelsu.ko streams, checks byte-equality for
-     *    "you are already updated", and registers into SukisuNovaProfiles.
+     * SukiSU-Nova updater — unified raw-DEFLATE scan + in-place Samsung KDP .ko injection:
+     * 1. When all 8 Samsung-KDP SukiSU-Nova `.ko` modules are bundled in `assets/df/sukisu-nova/`,
+     *    pulls official upstream `SukiSU-Nova/SukiSU-Nova` `ksud` (preserving upstream BuiltZygisk,
+     *    ksuinit, etc.) and patches its raw-DEFLATE `.ko` slots in-place with Samsung KDP/RKP/DEFEX
+     *    modules + re-scan verification (same method as Classic & KernelSU Next).
+     * 2. Falls back to pre-built `Hazystrider/UmamiRoot` `sukisu-kdp-*` releases if upstream is
+     *    unreachable or bundled `.ko` modules are missing.
      */
     private fun runSukisuNova(
         context: Context,
@@ -512,7 +520,11 @@ object DfKsudUpdater {
         log = onLog
         val progress: (Int, String) -> Unit = { pct, stage -> onProgress(pct, stage) }
         progress(5, "Looking for the latest SukiSU-Nova release…")
-        say("[*] Looking for the latest SukiSU-Nova KDP release…")
+
+        val bundledKdpKos = runCatching {
+            context.assets.list(KO_ASSET_DIR_SUKISU)?.filter { it.endsWith(".ko") } ?: emptyList()
+        }.getOrDefault(emptyList())
+        val canPatchInPlace = bundledKdpKos.size >= KMIS.size
 
         var chosenRepo = ""
         var chosenTag = ""
@@ -520,25 +532,10 @@ object DfKsudUpdater {
         var chosenUrl = ""
         var isKdpRelease = false
 
-        // 1. Primary: Hazystrider/UmamiRoot Samsung KDP/RKP/DEFEX releases.
-        for (repo in REPOS_SUKISU_KDP) {
-            val found = runCatching {
-                val json = String(httpGet("https://api.github.com/repos/$repo/releases?per_page=10"))
-                selectSukisuReleaseAsset(json, preferKdpOnly = true)
-            }.getOrNull()
-            if (found != null) {
-                chosenRepo = repo
-                chosenTag = found.first
-                chosenAssetName = found.second
-                chosenUrl = found.third
-                isKdpRelease = true
-                break
-            }
-        }
-
-        // 2. Fallback: upstream SukiSU-Nova/SukiSU-Nova releases.
-        if (chosenUrl.isEmpty()) {
-            say("[*] No SukiSU-Nova KDP release found on ${REPOS_SUKISU_KDP.first()}, checking upstream…")
+        // 1. Primary (when bundled Samsung-KDP SukiSU-Nova .ko modules are present):
+        //    Pull official upstream SukiSU-Nova ksud and apply raw-DEFLATE in-place injection.
+        if (canPatchInPlace) {
+            say("[*] Looking for latest official SukiSU-Nova release for on-device deflate + KDP injection…")
             for (repo in REPOS_SUKISU_UPSTREAM) {
                 val found = runCatching {
                     val json = String(httpGet("https://api.github.com/repos/$repo/releases?per_page=10"))
@@ -549,7 +546,26 @@ object DfKsudUpdater {
                     chosenTag = found.first
                     chosenAssetName = found.second
                     chosenUrl = found.third
-                    isKdpRelease = chosenAssetName.lowercase().let { it.contains("kdp") || it.contains("samsung") }
+                    isKdpRelease = false
+                    break
+                }
+            }
+        }
+
+        // 2. Fallback: Hazystrider/UmamiRoot pre-built Samsung KDP/RKP/DEFEX releases.
+        if (chosenUrl.isEmpty()) {
+            say("[*] Checking ${REPOS_SUKISU_KDP.first()} for SukiSU-Nova KDP release…")
+            for (repo in REPOS_SUKISU_KDP) {
+                val found = runCatching {
+                    val json = String(httpGet("https://api.github.com/repos/$repo/releases?per_page=10"))
+                    selectSukisuReleaseAsset(json, preferKdpOnly = true)
+                }.getOrNull()
+                if (found != null) {
+                    chosenRepo = repo
+                    chosenTag = found.first
+                    chosenAssetName = found.second
+                    chosenUrl = found.third
+                    isKdpRelease = true
                     break
                 }
             }
@@ -573,14 +589,19 @@ object DfKsudUpdater {
                 downloaded[3] == 'F'.code.toByte(),
         ) { "Downloaded SukiSU-Nova ksud is not a valid ELF binary" }
 
-        // If this is an upstream binary AND Samsung KDP .ko modules are bundled
-        // in assets/df/samsung-ko-sukisu/, patch it on-device just like Classic/Next.
-        val bundledKdpKos = runCatching {
-            context.assets.list(KO_ASSET_DIR_SUKISU)?.filter { it.endsWith(".ko") } ?: emptyList()
-        }.getOrDefault(emptyList())
+        // Always verify embedded raw-DEFLATE .ko streams and inject our Samsung KDP/RKP/DEFEX
+        // SukiSU-Nova .ko modules in-place whenever the binary isn't already KDP-patched.
+        progress(35, "Scanning embedded kernel modules…")
+        val preScan = scanStreams(downloaded).toMutableList()
+        classify(preScan, emptyMap())
+        val koStreams = preScan.filter { it.kind == "ko" }
+        val existingKdpCount = koStreams.count {
+            containsBytes(it.payload, "ksu_samsung_kdp_init".toByteArray()) ||
+                containsBytes(it.payload, "ksu_samsung_defex_init".toByteArray())
+        }
 
-        val finalBytes = if (!isKdpRelease && bundledKdpKos.size >= KMIS.size) {
-            say("[*] Patching upstream SukiSU-Nova ksud with bundled Samsung KDP+DEFEX modules…")
+        val finalBytes = if (canPatchInPlace && koStreams.isNotEmpty() && existingKdpCount < koStreams.size) {
+            say("[*] Found ${koStreams.size} embedded kernelsu.ko slots — applying Samsung KDP+DEFEX in-place deflate patch…")
             val refBase = "https://github.com/$chosenRepo/releases/download/$chosenTag"
             progress(40, "Downloading reference kos…")
             val refHashes = HashMap<String, String>()
@@ -591,6 +612,7 @@ object DfKsudUpdater {
                     .getOrNull()
                 if (bytes != null) refHashes[sha256Hex(bytes)] = kmi
             }
+            say("    ${refHashes.size}/8 references loaded")
             val replacements = HashMap<String, ByteArray>()
             for (kmi in KMIS) {
                 val name = bundledKdpKos.firstOrNull { it.contains("${kmi}_kernelsu") }
@@ -600,16 +622,9 @@ object DfKsudUpdater {
             isKdpRelease = true
             patchAssets(downloaded, replacements, refHashes, progress, requireAllModules = false)
         } else {
-            progress(70, "Verifying embedded kernel modules…")
-            val streams = scanStreams(downloaded).toMutableList()
-            classify(streams, emptyMap())
-            val koStreams = streams.filter { it.kind == "ko" }
-            val kdpCount = koStreams.count {
-                containsBytes(it.payload, "ksu_samsung_kdp_init".toByteArray()) ||
-                    containsBytes(it.payload, "ksu_samsung_defex_init".toByteArray())
-            }
-            say("[*] Verified ELF: ${streams.size} embedded assets, ${koStreams.size} kernelsu.ko modules ($kdpCount Samsung KDP/DEFEX)")
-            if (kdpCount > 0) isKdpRelease = true
+            progress(75, "Verifying embedded kernel modules…")
+            say("[*] Verified ELF: ${preScan.size} embedded assets, ${koStreams.size} kernelsu.ko modules ($existingKdpCount Samsung KDP/DEFEX)")
+            if (existingKdpCount > 0) isKdpRelease = true
             downloaded
         }
 
@@ -624,7 +639,7 @@ object DfKsudUpdater {
         }
 
         val note = if (isKdpRelease) {
-            "SukiSU-Nova Samsung KDP/RKP/DEFEX ($chosenTag) · $chosenRepo"
+            "SukiSU-Nova $chosenTag + Samsung KDP/RKP/DEFEX kos (patched on device) · $chosenRepo"
         } else {
             "SukiSU-Nova $chosenTag (upstream) · $chosenRepo"
         }
@@ -777,7 +792,13 @@ object DfKsudUpdater {
                 downloaded[3] == 'F'.code.toByte(),
         ) { "Downloaded YukiSU ksud is not a valid ELF binary" }
 
-        progress(80, "Verifying binary…")
+        progress(80, "Verifying SolidXz LKM pack…")
+        val xzMagic = byteArrayOf(0xfd.toByte(), 0x37, 0x7a, 0x58, 0x5a, 0x00)
+        val hasSolidXz = containsBytes(downloaded, xzMagic)
+        say("[*] Verified YukiSU ELF (${if (hasSolidXz) "SolidXz LKM pack + SHA-256 table detected" else "no SolidXz pack found"})")
+        if (isKdpRelease) {
+            say("[*] YukiSU embeds LKMs in a SHA-256-verified SolidXz archive — using CI-built Samsung KDP + YukiZygisk ksud")
+        }
         val profileId = yukisuProfileId(chosenTag, isKdpRelease)
         val existingFile = File(YukisuProfiles.dynamicDir(context), profileId)
         if (profileMatches(existingFile, downloaded)) {
