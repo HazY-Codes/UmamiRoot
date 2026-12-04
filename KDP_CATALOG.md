@@ -42,6 +42,25 @@ Every Samsung KDP workflow compiles and strips (`llvm-strip -d`) all 8 GKI 2.0 K
 
 ---
 
+## How We Fixed the Samsung KDP `commit_creds` Workaround (Beyond `backslashxx` `7597d55`)
+
+On Samsung GKI 2.0 kernels, **KDP (Kernel Data Protection)** places `struct cred` in EL2 hypervisor-protected read-only memory (`ro_cred`) with separate refcount (`kdp_usecount`) and page-table (`kdp_assign_pgd`) tracking. Calling stock `commit_creds(prepare_creds())` or `put_cred()` from an LKM fails KDP checks or panics the kernel.
+
+1. **Workqueue KDP Credential Install (`samsung_kdp.c` / `ksu_samsung_kdp.h`):**
+   - Resolves `prepare_ro_creds`, `kdp_assign_pgd`, `kdp_usecount_sub_and_test` (`6.12+`) / `kdp_usecount_dec_and_test` (`<6.12`), and `inc_rlimit_ucounts` / `dec_rlimit_ucounts` via `kallsyms`, gated behind `DEFINE_STATIC_KEY_FALSE(ksu_samsung_kdp_key)` (zero overhead on non-Samsung kernels).
+   - Dispatches `kdp_commit_worker` on a kernel workqueue so `prepare_ro_creds()` runs from a KDP-trusted kernel worker context, installs the `ro_cred` onto the target task, and calls `kdp_assign_pgd()`.
+   - Routes cred releases through `ksu_put_cred()` so KDP refcounts never underflow.
+2. **Patched Every Remaining Raw `commit_creds()` / `put_cred()` Site:**
+   - `backslashxx`'s `7597d55` only hooked `escape_with_root_profile()` in `app_profile.c`. We patched all remaining raw sites (`escape_to_root_for_init` in `app_profile.c`, `escape_to_root_for_adb_root` in `selinux.c`, `ksu_cred` cleanup/error paths in `init.c`, and running-process cred release in `tp_marker.c`) plus `abort_creds(cred)` error handling on failure.
+3. **Samsung DEFEX Sync (`samsung_defex.c`):**
+   - Paired every `ksu_commit_creds()` with `ksu_samsung_defex_sync_current()` so Samsung's `task_defex_enforce` doesn't kill escalated `su` or root helper processes.
+4. **Samsung RKP / EL2 Fallback (`samsung_rkp.c` + `CONFIG_KSU_SAMSUNG_NO_PATCH_TEXT=y`):**
+   - Disabled EL2-forbidden text writes and routed syscall hooks, `selinux_hide`, and `mount_hide` through `kprobes` when RKP write-protects the syscall dispatcher slot.
+5. **Userspace `ksud late-load` CLI Flag Compatibility (`DFBridge.java`):**
+   - Newer `ksud` builds (`YukiSU v1.9.0`, `backslashxx` `v3.3.1-65+`) removed `--soft-reboot` and `--ro-partitions` from `late-load`. Routing YukiSU through `libexpnext.so` (plain `late-load`) eliminated immediate `5. ksud exited with error` failures.
+
+---
+
 ## Downloading Standalone Artifacts
 
 To grab standalone `.ko` modules or `ksud` binaries without installing the APK, open the **Actions** tab on `Hazystrider/UmamiRoot` and download the bundle artifact from the latest green run of the corresponding workflow above (or trigger `workflow_dispatch` with `publish_release: false`).
