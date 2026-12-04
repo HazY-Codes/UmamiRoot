@@ -24,12 +24,12 @@ object KsudClassicProfiles {
     private const val PREF_KEY = "ksud_classic_profile"
     private const val MODE = Context.MODE_PRIVATE
 
-    const val BACKSLASHXX_ID = "3.3.1-65-backslashxx"
-    private const val BACKSLASHXX_ASSET = "df/ksud-classic/3.3.1-65-backslashxx"
+    const val KDP_331_ID = "3.3.1-kdp-samsung"
+    private const val KDP_331_ASSET = "df/ksud-classic/3.3.1-kdp-samsung"
     private const val BUNDLED_UNIVERSAL_ASSET = "df/ksud-new-classic"
 
     data class ClassicProfile(
-        val id: String,       // "bundled-universal", "3.3.1-65-backslashxx", or dynamic version
+        val id: String,       // "bundled-universal", "3.3.1-kdp-samsung", or dynamic version
         val label: String,    // affichage bande
         val note: String,     // description
         val dynamic: Boolean, // true = téléchargé (ksud-classic-latest)
@@ -65,12 +65,12 @@ object KsudClassicProfiles {
                 dynamic = true))
         }
         out.add(ClassicProfile(
-            id = BACKSLASHXX_ID,
-            label = "3.3.1-65+ (backslashxx)",
-            note = "Samsung KDP + arm64 branch patch (selinux_hide + avc_spoof)",
+            id = KDP_331_ID,
+            label = "3.3.1 (Samsung KDP)",
+            note = "Official tiann/KernelSU v3.3.1 + Samsung KDP/RKP/DEFEX + selinux_hide",
             dynamic = false,
-            asset = BACKSLASHXX_ASSET,
-            supportsSoftRebootFlag = false))
+            asset = KDP_331_ASSET,
+            supportsSoftRebootFlag = true))
         out.add(ClassicProfile(
             id = "bundled-universal",
             label = "Bundled universal",

@@ -21,8 +21,9 @@ on:
   push:
     branches:
       - main
+      - master
     paths:
-      - 'patches/**'
+      - 'patches/sukisu-nova-samsung-kdp-rkp-defex.patch'
       - '.github/workflows/build-sukisu-nova-kdp.yml'
 
 permissions:
@@ -113,13 +114,88 @@ jobs:
           path: lkm-artifacts
           merge-multiple: true
 
-      - name: Stage LKMs & ksuinit for rust-embed
+      - name: Stage LKMs, ksuinit & BuiltZygisk (NyaZygisk) for rust-embed
         run: |
           set -eux
           mkdir -p sukisu/userspace/ksud/bin/aarch64
           cp lkm-artifacts/*_kernelsu.ko sukisu/userspace/ksud/bin/aarch64/
           curl -fSL -o sukisu/userspace/ksud/bin/aarch64/ksuinit \
             https://github.com/SukiSU-Nova/SukiSU-Nova/releases/download/v3.0.0/ksuinit-aarch64
+
+          # Extract all 6 official BuiltZygisk (NyaZygisk) assets from upstream SukiSU-Nova v3.0.0 ksud
+          curl -fSL -o /tmp/upstream-sukisu-ksud \
+            https://github.com/SukiSU-Nova/SukiSU-Nova/releases/download/v3.0.0/ksud-aarch64-linux-android
+          python3 - <<'PY'
+          import pathlib, struct, zlib
+
+          data = pathlib.Path("/tmp/upstream-sukisu-ksud").read_bytes()
+          out = pathlib.Path("sukisu/userspace/ksud/bin/aarch64")
+
+          # Locate .rodata section in ELF64
+          e_shoff = struct.unpack_from("<Q", data, 40)[0]
+          e_shentsize, e_shnum, e_shstrndx = struct.unpack_from("<HHH", data, 58)
+          shstr_off = struct.unpack_from("<Q", data, e_shoff + e_shstrndx * e_shentsize + 24)[0]
+          ro_off = ro_sz = 0
+          for i in range(e_shnum):
+              off = e_shoff + i * e_shentsize
+              sh_name = struct.unpack_from("<I", data, off)[0]
+              name = data[shstr_off + sh_name : data.index(b"\0", shstr_off + sh_name)].decode()
+              if name == ".rodata":
+                  ro_off, ro_sz = struct.unpack_from("<QQ", data, off + 24)
+                  break
+          assert ro_sz > 0, ".rodata not found"
+          ro_end = ro_off + ro_sz
+
+          extracted = {}
+          off = ro_off
+          while off < ro_end - 8:
+              if (data[off] & 7) in (4, 5):
+                  try:
+                      d = zlib.decompressobj(-15)
+                      head = d.decompress(data[off:off+4096], 512)
+                      is_elf = head.startswith(b"\x7fELF")
+                      is_prop = b"id=zygisksu" in head and b"NyaZygisk" in head
+                      is_sep = b"type zygisk_file" in head
+                      if is_elf or is_prop or is_sep:
+                          d2 = zlib.decompressobj(-15)
+                          full = d2.decompress(data[off:ro_end]) + d2.flush()
+                          if d2.eof:
+                              used = (ro_end - off) - len(d2.unused_data)
+                              if is_prop:
+                                  extracted["zygisk-module.prop"] = full
+                              elif is_sep:
+                                  extracted["zygisk-sepolicy.rule"] = full
+                              elif is_elf and b"vermagic=" not in full:
+                                  ei_class = full[4]
+                                  if ei_class == 1 and b"zygisk_module" in full:
+                                      extracted["libzygisk32.so"] = full
+                                  elif ei_class == 2 and b"zygisk-ptrace" in full:
+                                      extracted["zygisk-ptrace"] = full
+                                  elif ei_class == 2 and b"zygisk_module" in full:
+                                      extracted["libzygisk.so"] = full
+                                  elif ei_class == 2 and b"zygiskd" in full and b"NyaZygisk" in full:
+                                      extracted["zygiskd"] = full
+                              off += used
+                              continue
+                  except Exception:
+                      pass
+              off += 1
+
+          required = [
+              "zygiskd",
+              "zygisk-ptrace",
+              "libzygisk.so",
+              "libzygisk32.so",
+              "zygisk-sepolicy.rule",
+              "zygisk-module.prop",
+          ]
+          missing = [k for k in required if k not in extracted]
+          assert not missing, f"Missing BuiltZygisk assets: {missing} (found: {list(extracted)})"
+          for k in required:
+              (out / k).write_bytes(extracted[k])
+              print(f"Staged BuiltZygisk asset: {k} ({len(extracted[k])} bytes)")
+          PY
+          rm -f /tmp/upstream-sukisu-ksud
           ls -lh sukisu/userspace/ksud/bin/aarch64/
 
       - name: Set up Rust Android target

@@ -3,6 +3,15 @@
 All notable changes to **UmamiRoot** are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [6.3.4] - 2026-12-04
+
+### Added
+- **YukiSU (`build-yukisu-kdp.yml`):** Built and embedded `ksuinit` + all 8 `YukiZygisk` payload binaries (`zygiskd64`, `zygiskd32`, `libzygisk64.so`, `libzygisk32.so`, `libyloader64.so`, `libyloader32.so`, `libyukizncore64.so`, `libyukizncore32.so`) into `ksud-yukisu-samsung-kdp-aarch64` alongside all 8 Samsung-KDP `*_kernelsu.ko` modules.
+- **SukiSU-Nova (`build-sukisu-nova-kdp.yml`):** Extracted and embedded all 6 official `BuiltZygisk` (`NyaZygisk v2.5`) assets (`zygiskd`, `zygisk-ptrace`, `libzygisk.so`, `libzygisk32.so`, `zygisk-sepolicy.rule`, `zygisk-module.prop`) into `ksud-sukisu-nova-samsung-kdp-aarch64`.
+
+### Changed
+- Replaced the temporary private-signed `3.3.1-65+ (backslashxx)` Classic profile with our official `tiann/KernelSU` **`3.3.1 (Samsung KDP)`** (`3.3.1-kdp-samsung`) profile so official `me.weishu.kernelsu` recognizes it immediately with zero signature mismatch.
+
 ## [6.3.3] - 2026-12-02
 
 ### Fixed

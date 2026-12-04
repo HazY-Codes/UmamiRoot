@@ -132,6 +132,68 @@ jobs:
           path: lkm-artifacts
           merge-multiple: true
 
+      - name: Build ksuinit & YukiZygisk payloads
+        run: |
+          set -eux
+          cd yukisu
+          TOOLCHAIN="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64"
+          export AR="${TOOLCHAIN}/bin/llvm-ar"
+          export RANLIB="${TOOLCHAIN}/bin/llvm-ranlib"
+          export STRIP="${TOOLCHAIN}/bin/llvm-strip"
+
+          build_cmake_target() {
+            local source_dir="$1"
+            local abi="$2"
+            local android_target="$3"
+            local build_dir="$4"
+            export CC="${TOOLCHAIN}/bin/${android_target}-clang"
+            export CXX="${TOOLCHAIN}/bin/${android_target}-clang++"
+            cmake -S "$source_dir" -B "$build_dir" \
+              -G Ninja \
+              -DCMAKE_SYSTEM_NAME=Android \
+              -DCMAKE_ANDROID_ARCH_ABI="$abi" \
+              -DCMAKE_ANDROID_NDK="${ANDROID_NDK_HOME}" \
+              -DCMAKE_SYSTEM_VERSION=31 \
+              -DCMAKE_C_COMPILER="$CC" \
+              -DCMAKE_CXX_COMPILER="$CXX" \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DYUKISU_ENABLE_CLANG_TIDY=OFF
+            cmake --build "$build_dir"
+          }
+
+          # 1. Build ksuinit (arm64-v8a)
+          build_cmake_target "$PWD/userspace/ksuinit" "arm64-v8a" "aarch64-linux-android31" "$PWD/userspace/ksuinit/build"
+          test -s "$PWD/userspace/ksuinit/build/ksuinit"
+
+          # 2. Generate YukiZygisk injection stubs & build 64-bit + 32-bit core & daemon
+          python3 userspace/zygisk/inject/generate.py --ndk "${ANDROID_NDK_HOME}"
+          core_dir="$PWD/userspace/zygisk/core"
+          daemon_dir="$PWD/userspace/zygisk/daemon"
+          build_cmake_target "$core_dir"   "arm64-v8a"   "aarch64-linux-android31"  "$core_dir/build"
+          build_cmake_target "$daemon_dir" "arm64-v8a"   "aarch64-linux-android31"  "$daemon_dir/build"
+          build_cmake_target "$core_dir"   "armeabi-v7a" "armv7a-linux-androideabi31" "$core_dir/build-armv7"
+          build_cmake_target "$daemon_dir" "armeabi-v7a" "armv7a-linux-androideabi31" "$daemon_dir/build-armv7"
+
+          # 3. Stage ksuinit + all 8 YukiZygisk assets into userspace/ksud/assets/
+          mkdir -p userspace/ksud/assets
+          cp "$PWD/userspace/ksuinit/build/ksuinit" userspace/ksud/assets/ksuinit
+          cp "$daemon_dir/build/zygiskd64" \
+             "$daemon_dir/build-armv7/zygiskd32" \
+             "$core_dir/build/libzygisk64.so" \
+             "$core_dir/build/libyloader64.so" \
+             "$core_dir/build/libyukizncore64.so" \
+             "$core_dir/build-armv7/libzygisk32.so" \
+             "$core_dir/build-armv7/libyloader32.so" \
+             "$core_dir/build-armv7/libyukizncore32.so" \
+             userspace/ksud/assets/
+          for asset in ksuinit zygiskd64 zygiskd32 \
+            libzygisk64.so libzygisk32.so \
+            libyloader64.so libyloader32.so \
+            libyukizncore64.so libyukizncore32.so; do
+            test -s "userspace/ksud/assets/$asset"
+          done
+          ls -lh userspace/ksud/assets/
+
       - name: Stage Samsung-KDP LKMs into YukiSU ksud assets
         run: |
           set -eux
@@ -164,6 +226,12 @@ jobs:
             -DYUKISU_ENABLE_CLANG_TIDY=OFF
 
           ninja
+          for asset in ksuinit zygiskd64 zygiskd32 \
+            libzygisk64.so libzygisk32.so \
+            libyloader64.so libyloader32.so \
+            libyukizncore64.so libyukizncore32.so; do
+            grep -F "\"$asset\"" generated/assets_data.cpp >/dev/null
+          done
           mkdir -p "${GITHUB_WORKSPACE}/dist"
           cp ksud "${GITHUB_WORKSPACE}/dist/ksud-yukisu-samsung-kdp-aarch64"
           cp "${GITHUB_WORKSPACE}/lkm-artifacts"/*_kernelsu.ko "${GITHUB_WORKSPACE}/dist/"
