@@ -53,7 +53,9 @@ jobs:
             "$KSUD_TEST_FIXTURE" | sha256sum --check --status
 
       - name: Test and build Debug APK
-        run: bash ./gradlew --no-daemon --max-workers=2 testDebugUnitTest assembleDebug
+        run: |
+          bash ./gradlew --no-daemon --max-workers=2 testDebugUnitTest assembleDebug || \
+            bash ./gradlew --no-daemon --max-workers=2 --refresh-dependencies testDebugUnitTest assembleDebug
 
       - name: Verify and prepare APK
         id: package

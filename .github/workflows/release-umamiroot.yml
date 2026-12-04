@@ -63,7 +63,9 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - name: Build UmamiRoot APK
-        run: bash ./gradlew --no-daemon --max-workers=2 assembleDebug
+        run: |
+          bash ./gradlew --no-daemon --max-workers=2 assembleDebug || \
+            bash ./gradlew --no-daemon --max-workers=2 --refresh-dependencies assembleDebug
 
       - name: Prepare release asset
         shell: bash
