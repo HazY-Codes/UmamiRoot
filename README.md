@@ -25,7 +25,7 @@
 
 ## About
 
-**UmamiRoot** (`v6.3.5`) is my fork of **UniRoot** for Samsung Galaxy devices, built around the Knox-safe DirtyFrag late-load engine with **KernelSU 3.4.0+** alignment, **SukiSU-Nova** Samsung KDP/RKP/DEFEX + BuiltZygisk support, and **YukiSU** Samsung KDP/RKP/DEFEX + YukiZygisk support alongside KernelSU Classic and KernelSU-Next. See [CHANGELOG.md](./CHANGELOG.md) for version history and [KDP_CATALOG.md](./KDP_CATALOG.md) for the Samsung KDP/RKP/DEFEX kernel module & `ksud` catalog.
+**UmamiRoot** (`v6.3.6`) is my fork of **UniRoot** for Samsung Galaxy devices, built around the Knox-safe DirtyFrag late-load engine with **KernelSU 3.4.0+** alignment, **SukiSU-Nova** Samsung KDP/RKP/DEFEX + BuiltZygisk support, and **YukiSU** Samsung KDP/RKP/DEFEX + YukiZygisk support alongside KernelSU Classic and KernelSU-Next. See [CHANGELOG.md](./CHANGELOG.md) for version history and [KDP_CATALOG.md](./KDP_CATALOG.md) for the Samsung KDP/RKP/DEFEX kernel module & `ksud` catalog.
 
 ---
 

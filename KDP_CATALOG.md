@@ -48,7 +48,7 @@ On Samsung GKI 2.0 kernels, **KDP (Kernel Data Protection)** places `struct cred
 
 1. **Workqueue KDP Credential Install (`samsung_kdp.c` / `ksu_samsung_kdp.h`):**
    - Resolves `prepare_ro_creds`, `kdp_assign_pgd`, `kdp_usecount_sub_and_test` (`6.12+`) / `kdp_usecount_dec_and_test` (`<6.12`), and `inc_rlimit_ucounts` / `dec_rlimit_ucounts` via `kallsyms`, gated behind `DEFINE_STATIC_KEY_FALSE(ksu_samsung_kdp_key)` (zero overhead on non-Samsung kernels).
-   - Dispatches `kdp_commit_worker` on a kernel workqueue so `prepare_ro_creds()` runs from a KDP-trusted kernel worker context, installs the `ro_cred` onto the target task, and calls `kdp_assign_pgd()`.
+   - Dispatches `samsung_kdp_commit_worker` on a kernel workqueue so `prepare_ro_creds()` runs from a KDP-trusted kernel worker context, installs the `ro_cred` onto the target task, and calls `kdp_assign_pgd()`.
    - Routes cred releases through `ksu_put_cred()` so KDP refcounts never underflow.
 2. **Patched Every Remaining Raw `commit_creds()` / `put_cred()` Site:**
    - `backslashxx`'s `7597d55` only hooked `escape_with_root_profile()` in `app_profile.c`. We patched all remaining raw sites (`escape_to_root_for_init` in `app_profile.c`, `escape_to_root_for_adb_root` in `selinux.c`, `ksu_cred` cleanup/error paths in `init.c`, and running-process cred release in `tp_marker.c`) plus `abort_creds(cred)` error handling on failure.
