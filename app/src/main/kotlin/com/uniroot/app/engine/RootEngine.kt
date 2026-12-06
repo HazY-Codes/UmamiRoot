@@ -566,13 +566,24 @@ class RootEngine(private val context: Context) {
 
     fun selectedKernelManager(): KernelManagerType = KernelManagerType.fromId(kernelManagerId)
 
-    fun findKsuManager(next: Boolean = false): KsuManagerMatch? =
-        KsuManagerDetector.find(
+    fun findKsuManager(next: Boolean = false): KsuManagerMatch? {
+        val selected = selectedKernelManager()
+        // kernel_manager_id picks the manager; when it is left on Auto, the flavor
+        // switch decides. AUTO alone only knows classic-vs-Next and would reopen
+        // the WRONG manager after a SukiSU-Nova / YukiSU root.
+        val flavorType = KernelManagerType.fromId(ksuFlavor)
+        val type = if (selected == KernelManagerType.AUTO && flavorType.prefersCustomKsud) {
+            flavorType
+        } else {
+            selected
+        }
+        return KsuManagerDetector.find(
             context = context,
-            managerType = selectedKernelManager(),
+            managerType = type,
             ksuNextFallback = next,
             customPackage = customManagerPackage,
         )
+    }
 
     fun isKsuManagerInstalled(next: Boolean = false): Pair<Boolean, String> {
         val match = findKsuManager(next)
