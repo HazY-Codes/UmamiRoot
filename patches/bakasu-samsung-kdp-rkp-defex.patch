@@ -127,7 +127,7 @@ index 00000000..3547301c
 +
 +	(void)probe;
 +	if (task == ksu_trusted_task || (task == current && current_uid().val == 0))
-+		PT_REGS_PARM1(regs) = 0;
++		regs->regs[0] = 0;
 +
 +	return 0;
 +}
