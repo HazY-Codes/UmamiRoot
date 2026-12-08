@@ -3,6 +3,11 @@
 All notable changes to **UmamiRoot** are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [6.3.7] - 2026-12-08
+
+### Added
+- Bundled all 8 **BakaSU** Samsung KDP/RKP/DEFEX GKI 2.0 `.ko` modules (`android12-5.10` through `android17-6.18`) in `assets/df/samsung-ko-bakasu/` and wired `DfKsudUpdater.runThirdPartyManager` to inject BakaSU's own Samsung-KDP `.ko` modules automatically on-device.
+
 ## [6.3.6] - 2026-12-04
 
 ### Fixed

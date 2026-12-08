@@ -14,7 +14,7 @@ This catalog tracks all Samsung GKI 2.0 (`android12-5.10` through `android17-6.1
 | **KernelSU Next** | `KernelSU-Next/KernelSU-Next` `v3.4.0` / `v3.3.0` | `libexpnext.so` | External (Zygisk Next / ReZygisk) | Yes (`assets/df/samsung-ko/*.ko`) | `assets/df/ksud-next/3.4.0-kdp-samsung`, `3.3.0-s938x-proven` | Upstream KSU Next KDP/DEFEX | Bundled + on-device updater |
 | **SukiSU-Nova** | `SukiSU-Nova/SukiSU-Nova` `v3.0.0` | `libexp.so` | **BuiltZygisk** (`NyaZygisk v2.5`, embedded) | Yes (`assets/df/sukisu-nova/*.ko`, +26–41 KB slack) | `assets/df/ksud-sukisu/3.0.0-kdp-samsung` | [`sukisu-nova-samsung-kdp-rkp-defex.patch`](patches/sukisu-nova-samsung-kdp-rkp-defex.patch) | [`build-sukisu-nova-kdp.yml`](.github/workflows/build-sukisu-nova-kdp.yml) |
 | **YukiSU** | `Rouyashiki/YukiSU` `v1.9.0` | `libexpnext.so` | **YukiZygisk** (64/32-bit, embedded) | No (`SolidXz` + per-`.ko` SHA-256 table; CI-built) | `assets/df/ksud-yukisu/1.9.0-kdp-samsung` | [`yukisu-samsung-kdp-rkp-defex.patch`](patches/yukisu-samsung-kdp-rkp-defex.patch) | [`build-yukisu-kdp.yml`](.github/workflows/build-yukisu-kdp.yml) |
-| **BakaSU** | `BakaSU` | `libexp.so` | External | Yes (via `DfKsudUpdater.runForManager`) | CI artifact (`bakasu-samsung-kdp-bundle`) | [`bakasu-samsung-kdp-rkp-defex.patch`](patches/bakasu-samsung-kdp-rkp-defex.patch) | [`build-bakasu-kdp.yml`](.github/workflows/build-bakasu-kdp.yml) |
+| **BakaSU** | `BakaSU` | `libexp.so` | External | Yes (`assets/df/samsung-ko-bakasu/*.ko`) | `assets/df/samsung-ko-bakasu/*.ko` + CI bundle | [`bakasu-samsung-kdp-rkp-defex.patch`](patches/bakasu-samsung-kdp-rkp-defex.patch) | [`build-bakasu-kdp.yml`](.github/workflows/build-bakasu-kdp.yml) |
 
 ---
 

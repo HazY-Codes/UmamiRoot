@@ -45,6 +45,7 @@ object DfKsudUpdater {
     private const val KO_ASSET_DIR = "df/samsung-ko"
     private const val KO_ASSET_DIR_CLASSIC = "df/samsung-ko-classic"
     private const val KO_ASSET_DIR_SUKISU = "df/sukisu-nova"
+    private const val KO_ASSET_DIR_BAKASU = "df/samsung-ko-bakasu"
     private const val NEXT_MODULE_VERSION = "3.4.2"
     private val KMIS = listOf(
         "android12-5.10", "android13-5.10", "android13-5.15", "android14-5.15",
@@ -394,7 +395,11 @@ object DfKsudUpdater {
                 say("    ${refHashes.size}/8 references loaded")
 
                 val useClassicKos = activeFlavor == Flavor.CLASSIC
-                val koDir = if (useClassicKos) KO_ASSET_DIR_CLASSIC else KO_ASSET_DIR
+                val koDir = when {
+                    manager == com.uniroot.app.engine.KernelManagerType.BAKASU -> KO_ASSET_DIR_BAKASU
+                    useClassicKos -> KO_ASSET_DIR_CLASSIC
+                    else -> KO_ASSET_DIR
+                }
                 val koAssets = runCatching { context.assets.list(koDir)?.toList() ?: emptyList() }
                     .getOrDefault(emptyList())
                 val replacements = HashMap<String, ByteArray>()
