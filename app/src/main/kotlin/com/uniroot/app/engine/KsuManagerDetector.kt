@@ -50,7 +50,7 @@ enum class KernelManagerType(
         knownPackages = listOf("com.sukisu.ultra", "com.sukisu.nova", "com.shirkneko.sukisu"),
         labelKeywords = listOf("SukiSU", "SukiSU-Nova", "SukiSU Ultra"),
         prefersCustomKsud = true,
-        githubRepos = listOf("hazystrider/UmamiRoot", "SukiSU-Nova/SukiSU-Nova"),
+        githubRepos = listOf("SukiSU-Nova/SukiSU-Nova"),
     ),
     BAKASU(
         id = "bakasu",
@@ -67,10 +67,20 @@ enum class KernelManagerType(
         displayName = "YukiSU",
         summary = "Uses the currently active KDP ksud by default. C++ manager with MetaModule & dynamic spoofing; fetch from GitHub or import custom ksud.",
         prefersNextBackend = null,
-        knownPackages = listOf("com.yukisu.yukisu", "moe.yukisu.manager", "com.yukisu.manager"),
+        // YukiSU v1.9.0 moved the manager package from com.anatdx.yukisu to
+        // org.rouyashiki.yukisu AND replaced the signing certificate — the
+        // manager and the LKM/ksud must be upgraded together, so the old
+        // package id still exists on users' devices and must stay recognised.
+        knownPackages = listOf(
+            "org.rouyashiki.yukisu",
+            "com.anatdx.yukisu",
+            "com.yukisu.yukisu",
+            "moe.yukisu.manager",
+            "com.yukisu.manager",
+        ),
         labelKeywords = listOf("YukiSU"),
         prefersCustomKsud = true,
-        githubRepos = listOf("Hazystrider/UmamiRoot", "Rouyashiki/YukiSU"),
+        githubRepos = listOf("Rouyashiki/YukiSU"),
     ),
     XECKERNEL(
         id = "xeckernel",
@@ -91,7 +101,6 @@ enum class KernelManagerType(
             "me.weishu.kernelsu.rksu",
             "com.wildksu.manager",
             "com.wild.ksu",
-            "me.weishu.kernelsu",
         ),
         labelKeywords = listOf("RKSU", "WildKSU", "Wild KSU"),
         prefersCustomKsud = true,
@@ -153,6 +162,50 @@ object KsuManagerDetector {
     internal fun matchesCertificate(certHashes: Collection<String>, next: Boolean): Boolean {
         val expected = if (next) NEXT_CERT_SHA256 else CLASSIC_CERT_SHA256
         return certHashes.any { it.equals(expected, ignoreCase = true) }
+    }
+
+    /**
+     * The manager signing certificate the loaded KernelSU kernel module accepts,
+     * per ksud flavor. Verified against the official release APKs (KernelSU v3.3.1
+     * and KernelSU-Next v3.4.2) and against the SHA-256 strings compiled into all
+     * 8 KMI targets of assets/df/samsung-ko*: the Next modules expect
+     * [NEXT_CERT_SHA256], the classic modules expect [CLASSIC_CERT_SHA256].
+     *
+     * null for flavors that ship their own ksud (SukiSU-Nova, YukiSU, BakaSU),
+     * which authenticate through that ksud instead of this kernel module.
+     */
+    internal fun expectedManagerSignature(flavorId: String?): String? = when (flavorId) {
+        "kernelsu" -> CLASSIC_CERT_SHA256
+        "kernelsu_next" -> NEXT_CERT_SHA256
+        else -> null
+    }
+
+    /**
+     * Empty string when the installed manager's certificate matches what the loaded
+     * module requires, otherwise a message naming the package, its real signature
+     * and the required one. The manager must be installed for this to say anything.
+     */
+    internal fun managerSignatureState(
+        context: Context,
+        managerType: KernelManagerType,
+        ksuNextFallback: Boolean,
+        customPackage: String = "",
+        flavorId: String? = null,
+    ): String {
+        val expected = expectedManagerSignature(flavorId) ?: return ""
+        val match = find(context, managerType, ksuNextFallback, customPackage) ?: return ""
+        val certs = runCatching {
+            val pm = context.packageManager
+            val info = pm.getPackageInfo(match.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            signerHashes(info)
+        }.getOrDefault(emptyList())
+        val actual = certs.firstOrNull() ?: return ""
+        if (actual.equals(expected, ignoreCase = true)) return ""
+        val flavor = if (flavorId == "kernelsu") "KernelSU (classic)" else "KernelSU-Next"
+        return "Manager signature mismatch: ${match.packageName} is signed with $actual, " +
+            "but the loaded $flavor module only accepts managers signed with $expected. " +
+            "The kernel will deny superuser and the manager will not show root. " +
+            "Install the official (non-spoofed) $flavor APK."
     }
 
     internal fun matchesSpoofedFallback(

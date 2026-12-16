@@ -398,10 +398,16 @@ class RootEngine(private val context: Context) {
         }
         val viaShell = runCatching {
             val p = ProcessBuilder("sh", "-c", "cat /proc/modules").redirectErrorStream(true).start()
+            val out = StringBuilder()
+            val reader = Thread {
+                runCatching {
+                    p.inputStream.bufferedReader().use { r -> out.append(r.readText()) }
+                }
+            }.apply { isDaemon = true; start() }
             val done = p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)
-            val text = if (done) p.inputStream.bufferedReader().use { it.readText() } else ""
-            runCatching { p.destroy() }
-            text
+            if (!done) runCatching { p.destroyForcibly() }
+            reader.join(500)
+            if (done) out.toString() else ""
         }.getOrDefault("")
         return moduleLinePresent(viaShell)
     }

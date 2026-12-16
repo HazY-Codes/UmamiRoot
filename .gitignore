@@ -6,3 +6,13 @@ local.properties
 *.apk
 !app/src/main/jniLibs/**
 staged/
+UmamiRoot-KDP-Archive/
+UmamiRoot-SukiSU-KDP-20261127/
+.idea/
+*.iml
+.DS_Store
+*.bak
+*.tmp
+*.jks
+*.keystore
+

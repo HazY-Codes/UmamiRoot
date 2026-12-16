@@ -57,7 +57,7 @@
     <string name="opensource_info">UI based on GhostLock (YuKongA). Engine: UniRoot profiles (S25 ZZI4/ZZHL, S26U ZZHK, S93XX, Oppo) + Root My Galaxy GitHub feed. KernelSU manager by tiann/kernelSU.</string>
     <string name="no_profile_selected">No profile selected</string>
     <string name="view_logs">View logs</string>
-    <string name="made_by">Made by kuuky</string>
+    <string name="made_by">Made by HazY-Codes</string>
     <string name="disclaimer">I am not responsible for bricked phones.</string>
     <string name="manager_not_installed">KernelSU manager not installed — root is active for this boot</string>
 
@@ -193,5 +193,5 @@
     <string name="instant_root_status_installed">Helper installed</string>
     <string name="instant_root_status_missing">Helper not installed</string>
 
-    <string name="ksud_next_profile_label">Profil ksud Next</string>
+    <string name="ksud_next_profile_label">ksud Next profile</string>
 </resources>

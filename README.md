@@ -10,14 +10,14 @@
 ![Root Engines](https://img.shields.io/badge/Engines-DirtyFrag%20%7C%20Profile%20Pipeline-2B5AC2?style=flat&labelColor=1B1D24)
 ![Kernels](https://img.shields.io/badge/Kernels-KSU%20%7C%20KSU--Next%20%7C%20SukiSU--Nova%20%7C%20YukiSU%20%7C%20BakaSU-176E4A?style=flat&labelColor=1B1D24)
 
-[![Latest Release](https://img.shields.io/github/v/release/Hazystrider/UmamiRoot?label=Latest%20Release&logo=git&logoColor=white&color=176E4A&labelColor=1B1D24&style=flat)](https://github.com/Hazystrider/UmamiRoot/releases/latest)
-[![Total Commits](https://img.shields.io/github/commit-activity/t/Hazystrider/UmamiRoot?label=Total%20Commits&logo=git&logoColor=white&color=176E4A&labelColor=1B1D24&style=flat)](https://github.com/Hazystrider/UmamiRoot/commits)
-[![Last Commit](https://img.shields.io/github/last-commit/Hazystrider/UmamiRoot?label=Last%20Commit&logo=git&logoColor=white&color=176E4A&labelColor=1B1D24&style=flat)](https://github.com/Hazystrider/UmamiRoot/commits)
-[![Debug APK CI](https://img.shields.io/github/actions/workflow/status/Hazystrider/UmamiRoot/debug-apk.yml?label=Debug%20APK&logo=githubactions&logoColor=white&color=176E4A&labelColor=1B1D24&style=flat)](https://github.com/Hazystrider/UmamiRoot/actions/workflows/debug-apk.yml)
+[![Latest Release](https://img.shields.io/github/v/release/HazY-Codes/UmamiRoot?label=Latest%20Release&logo=git&logoColor=white&color=176E4A&labelColor=1B1D24&style=flat)](https://github.com/HazY-Codes/UmamiRoot/releases/latest)
+[![Total Commits](https://img.shields.io/github/commit-activity/t/HazY-Codes/UmamiRoot?label=Total%20Commits&logo=git&logoColor=white&color=176E4A&labelColor=1B1D24&style=flat)](https://github.com/HazY-Codes/UmamiRoot/commits)
+[![Last Commit](https://img.shields.io/github/last-commit/HazY-Codes/UmamiRoot?label=Last%20Commit&logo=git&logoColor=white&color=176E4A&labelColor=1B1D24&style=flat)](https://github.com/HazY-Codes/UmamiRoot/commits)
+[![Debug APK CI](https://img.shields.io/github/actions/workflow/status/HazY-Codes/UmamiRoot/debug-apk.yml?label=Debug%20APK&logo=githubactions&logoColor=white&color=176E4A&labelColor=1B1D24&style=flat)](https://github.com/HazY-Codes/UmamiRoot/actions/workflows/debug-apk.yml)
 
 <p><b>One-tap root for Samsung Galaxy devices — New exploit (DirtyFrag CVE-2026-43284, unprivileged) + Old exploit profiles, with auto-root at every boot.</b></p>
 
-<p>Made by <b>Hazystrider</b> · <b>I am not responsible for bricked phones.</b></p>
+<p>Made by <b>HazY-Codes</b> · <b>I am not responsible for bricked phones.</b></p>
 
 </div>
 
@@ -25,7 +25,7 @@
 
 ## About
 
-**UmamiRoot** (`v6.3.7`) is my fork of **UniRoot** for Samsung Galaxy devices, built around the Knox-safe DirtyFrag late-load engine with **KernelSU 3.4.0+** alignment, **SukiSU-Nova** Samsung KDP/RKP/DEFEX + BuiltZygisk support, and **YukiSU** Samsung KDP/RKP/DEFEX + YukiZygisk support alongside KernelSU Classic and KernelSU-Next. See [CHANGELOG.md](./CHANGELOG.md) for version history and [KDP_CATALOG.md](./KDP_CATALOG.md) for the Samsung KDP/RKP/DEFEX kernel module & `ksud` catalog.
+**UmamiRoot** (`v6.3.7`) is my fork of **UniRoot** for Samsung Galaxy devices, built around the Knox-safe DirtyFrag late-load engine with **KernelSU 3.4.0+** alignment, **SukiSU-Nova** Samsung KDP/RKP/DEFEX + BuiltZygisk support, **YukiSU** Samsung KDP/RKP/DEFEX + YukiZygisk support, and **BakaSU** Samsung KDP/RKP/DEFEX `.ko` module bundling alongside KernelSU Classic and KernelSU-Next. See [CHANGELOG.md](./CHANGELOG.md) for version history and [KDP_CATALOG.md](./KDP_CATALOG.md) for the Samsung KDP/RKP/DEFEX kernel module & `ksud` catalog.
 
 ---
 
@@ -79,9 +79,13 @@ This build includes Samsung KDP/DEFEX/RKP modules from **GhostSam v0.2.4** (Kern
 
 Set `KSUD_TEST_FIXTURE` to the SHA-256-verified official `ksud` v3.4.2 binary to also run the real-binary regression test locally.
 
-- **[Debug APK](.github/workflows/debug-apk.yml):** Runs all unit tests with the verified `ksud` fixture and uploads a downloadable debug APK + SHA-256 in the run summary (requires GitHub sign-in, retained 90 days; signed with a temporary debug key so it can't update an APK signed with another key).
-- **[Build SukiSU-Nova Samsung KDP](.github/workflows/build-sukisu-nova-kdp.yml):** Applies [`patches/sukisu-nova-samsung-kdp-rkp-defex.patch`](./patches/sukisu-nova-samsung-kdp-rkp-defex.patch) and compiles `kernelsu.ko` + `ksud` across Android 12–17 KMI targets.
-- **[Build YukiSU Samsung KDP](.github/workflows/build-yukisu-kdp.yml):** Applies [`patches/yukisu-samsung-kdp-rkp-defex.patch`](./patches/yukisu-samsung-kdp-rkp-defex.patch) and compiles YukiSU `kernelsu.ko` + `ksud-yukisu-samsung-kdp-aarch64` across Android 12–17 KMI targets (`yukisu-kdp-*` releases).
+- **[Debug APK](.github/workflows/debug-apk.yml):** Runs all unit tests with the verified `ksud` fixture and uploads a downloadable debug APK + SHA-256 in the run summary.
+- **[Release UmamiRoot APK](.github/workflows/release-umamiroot.yml):** Publishes tagged `v*` UmamiRoot APK releases exclusively to GitHub Releases.
+- **Samsung KDP/RKP/DEFEX CI Workflows** (upload standalone `.ko` + `ksud` bundles as Actions artifacts; see [`KDP_CATALOG.md`](./KDP_CATALOG.md)):
+  - [Build KernelSU Classic Samsung KDP](.github/workflows/build-kernelsu-classic-kdp.yml) ([patch](./patches/kernelsu-classic-v3.3.1-samsung-kdp-rkp-defex.patch))
+  - [Build SukiSU-Nova Samsung KDP](.github/workflows/build-sukisu-nova-kdp.yml) ([patch](./patches/sukisu-nova-samsung-kdp-rkp-defex.patch))
+  - [Build YukiSU Samsung KDP](.github/workflows/build-yukisu-kdp.yml) ([patch](./patches/yukisu-samsung-kdp-rkp-defex.patch))
+  - [Build BakaSU Samsung KDP](.github/workflows/build-bakasu-kdp.yml) ([patch](./patches/bakasu-samsung-kdp-rkp-defex.patch))
 
 ---
 

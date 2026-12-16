@@ -204,6 +204,7 @@ object ManagerReleaseFetcher {
         val candidates = assets.mapNotNull { (name, url, size) ->
             val lower = name.lowercase()
             if (!lower.endsWith(".apk")) return@mapNotNull null
+            if (lower.startsWith("umamiroot") || lower.startsWith("uniroot")) return@mapNotNull null
             if (lower.contains("x86") || lower.contains("armeabi") || lower.contains("armv7") || lower.contains("riscv")) {
                 return@mapNotNull null
             }
@@ -422,7 +423,7 @@ object ManagerReleaseFetcher {
             connectTimeout = 15_000
             readTimeout = 60_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "UniRoot/6.0.0")
+            setRequestProperty("User-Agent", "UmamiRoot/6.3.7")
             setRequestProperty("Accept", "application/vnd.github+json")
             connect()
             require(responseCode == HttpURLConnection.HTTP_OK) { "HTTP $responseCode for $url" }

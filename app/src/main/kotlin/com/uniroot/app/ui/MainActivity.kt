@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity(), Shizuku.OnRequestPermissionResultListe
     private var customKsudStatus by mutableStateOf("")
     private var managerFetchRunning by mutableStateOf(false)
     private var managerFetchStatus by mutableStateOf("")
+    private var managerSignatureWarning by mutableStateOf("")
     private var pendingInstant: InstantRoot? = null
     private var pendingProfileName by mutableStateOf<String?>(null)
 
@@ -206,6 +207,7 @@ class MainActivity : ComponentActivity(), Shizuku.OnRequestPermissionResultListe
                     customKsudStatus = customKsudStatus,
                     managerFetchRunning = managerFetchRunning,
                     managerFetchStatus = managerFetchStatus,
+                    managerSignatureWarning = managerSignatureWarning,
                     kernelSupported = selectedProfileName != null,
                     rooted = rooted,
                     running = running,
@@ -302,12 +304,14 @@ class MainActivity : ComponentActivity(), Shizuku.OnRequestPermissionResultListe
                                         selectedManager,
                                         targetFlavor,
                                         { line ->
-                                            ksudUpdateLog += line + "\n"
+                                            runOnUiThread { ksudUpdateLog += line + "\n" }
                                             engine.appendLog("[KsudUpdate] $line")
                                         },
                                         { pct, stage ->
-                                            ksudUpdateProgress = pct
-                                            if (stage.isNotEmpty()) ksudUpdateStage = stage
+                                            runOnUiThread {
+                                                ksudUpdateProgress = pct
+                                                if (stage.isNotEmpty()) ksudUpdateStage = stage
+                                            }
                                         })
                                 }
                             }.getOrElse { "ERROR: ${it.message}" }
@@ -709,6 +713,15 @@ class MainActivity : ComponentActivity(), Shizuku.OnRequestPermissionResultListe
             }
         }
         customKsudStatus = engine.customKsudStatus(ksuFlavor)
+        // The loaded KernelSU module accepts one manager signing certificate only;
+        // a manager installed from another source is silently denied by the kernel.
+        managerSignatureWarning = com.uniroot.app.engine.KsuManagerDetector.managerSignatureState(
+            context = this,
+            managerType = engine.selectedKernelManager(),
+            ksuNextFallback = ksuNextMode,
+            customPackage = customManagerPackage,
+            flavorId = ksuFlavor,
+        )
     }
 
     private fun refreshDeviceInfoPanel() {
@@ -874,8 +887,10 @@ class MainActivity : ComponentActivity(), Shizuku.OnRequestPermissionResultListe
                         this@MainActivity, ksuFlavor, newMethodSoftReboot,
                         { line -> engine.appendLog(line.trimEnd()) },
                         { pct, stage ->
-                            newMethodProgress = pct
-                            if (stage.isNotEmpty()) newMethodStage = stage
+                            runOnUiThread {
+                                newMethodProgress = pct
+                                if (stage.isNotEmpty()) newMethodStage = stage
+                            }
                         })
                 }
                 engine.appendLog("[NewMethod] DF rc=$rc")
@@ -1326,6 +1341,11 @@ class MainActivity : ComponentActivity(), Shizuku.OnRequestPermissionResultListe
             withContext(Dispatchers.IO) { InstantRoot(this@MainActivity).setHelperEnabled(enabled) }
         }
         Toast.makeText(this, if (enabled) R.string.instant_root_switch_on_toast else R.string.instant_root_disabled_toast, Toast.LENGTH_LONG).show()
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        setupSystemBars()
     }
 
     private fun setupSystemBars() {

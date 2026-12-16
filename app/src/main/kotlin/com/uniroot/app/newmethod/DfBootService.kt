@@ -19,7 +19,7 @@ import android.util.Log
  * The ENGINE IS UNTOUCHED (DfEngine / DFBridge / the proven 4.4.53 libs).
  * This service only orchestrates the boot run:
  *  1. wait for the credential storage (FBE unlocks at first unlock), ≤4 min
- *  2. settle, then run DfEngine; up to 6 attempts 30 s apart while /dev/df
+ *  2. settle, then run DfEngine; up to 2 attempts 60 s apart while /dev/df
  *     is absent (the boot storm races the first shots)
  *  3. a partial WakeLock keeps the CPU awake (the dirtyfrag6 trick)
  *  4. every line lands in new-method-boot.log AND logcat (tag UniRootNM)
@@ -44,7 +44,7 @@ class DfBootService : Service() {
             }
             val notif = Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle("UniRoot")
+                .setContentTitle("UmamiRoot")
                 .setContentText("Auto-start at boot…")
                 .setOngoing(true)
                 .build()
@@ -75,11 +75,17 @@ class DfBootService : Service() {
         try {
             val prefs = createDeviceProtectedStorageContext()
                 .getSharedPreferences(NewMethodBootReceiver.PREFS, Context.MODE_PRIVATE)
-            val next = prefs.getBoolean(NewMethodBootReceiver.PREF_NEXT, false)
-            val flavor = prefs.getString(NewMethodBootReceiver.PREF_FLAVOR, null)
-                ?.takeIf { it.isNotBlank() }
-                ?: if (next) "kernelsu_next" else "kernelsu"
-            val softReboot = prefs.getBoolean(NewMethodBootReceiver.PREF_AUTO_SOFT_REBOOT, true)
+            // Re-read before EVERY attempt: the flavor is a persisted preference
+            // the user can change in the app while this service is retrying.
+            // Capturing it once made a second attempt use the previous flavor's ksud.
+            fun currentFlavor(): String {
+                val next = prefs.getBoolean(NewMethodBootReceiver.PREF_NEXT, false)
+                return prefs.getString(NewMethodBootReceiver.PREF_FLAVOR, null)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.takeIf { it in setOf("kernelsu", "kernelsu_next", "sukisu_nova", "yukisu") }
+                    ?: if (next) "kernelsu_next" else "kernelsu"
+            }
+            val softReboot = prefs.getBoolean(NewMethodBootReceiver.PREF_AUTO_SOFT_REBOOT, false)
 
             // 1. Wait for the first unlock (CE storage) — ≤4 min.
             var waited = 0
@@ -92,40 +98,43 @@ class DfBootService : Service() {
                 return
             }
 
-            // 2. Settle, then up to 6 attempts 30 s apart.
+            // 2. Settle, then up to 2 attempts 60 s apart. The DirtyFrag payload
+            //    leaves dirty pipe/slab state on a failed run, so more attempts on
+            //    the same kernel boot make it worse, not better — the validated
+            //    procedure is one run per boot, then reboot and run again.
             if (com.uniroot.app.engine.BootRootState.isRootedThisBoot(applicationContext)) {
                 bootLog("already rooted this kernel boot (soft reboot) — skipping")
                 return
             }
             Thread.sleep(8_000)
-            for (attempt in 1..6) {
+            for (attempt in 1..2) {
                 if (com.uniroot.app.engine.BootRootState.isRootedThisBoot(applicationContext) ||
                     java.io.File("/dev/df").exists()
                 ) {
                     bootLog("already hooked — root is up")
                     return
                 }
-                bootLog("=== boot attempt $attempt/6 (flavor=$flavor) ===")
-                val rc = DfEngine.run(applicationContext, flavor, softReboot, { msg ->
+                bootLog("=== boot attempt $attempt/2 (flavor=${currentFlavor()}) ===")
+                val rc = DfEngine.run(applicationContext, currentFlavor(), softReboot, { msg ->
                     bootLog(msg.trim())
                 }, { _, _ -> })
                 bootLog("=== attempt $attempt rc=$rc ===")
                 if (rc == 0) {
                     com.uniroot.app.engine.BootRootState.markRooted(
                         applicationContext,
-                        flavor,
+                        currentFlavor(),
                     )
                     return
                 }
-                if (attempt < 6) {
-                    Thread.sleep(30_000)
+                if (attempt < 2) {
+                    Thread.sleep(60_000)
                     if (java.io.File("/dev/df").exists()) {
                         bootLog("hooked between attempts — done")
                         return
                     }
                 }
             }
-            bootLog("giving up after 6 attempts (next reboot retries)")
+            bootLog("giving up after 2 attempts — REBOOT the phone, then run once from the app")
         } catch (t: Throwable) {
             Log.e(TAG, "boot run failed", t)
             bootLog("exception: ${t.javaClass.simpleName}: ${t.message}")

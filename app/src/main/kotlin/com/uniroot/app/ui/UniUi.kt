@@ -183,6 +183,7 @@ data class UniUiState(
     val customKsudStatus: String = "",
     val managerFetchRunning: Boolean = false,
     val managerFetchStatus: String = "",
+    val managerSignatureWarning: String = "",
 )
 
 interface UniActions {
@@ -635,7 +636,7 @@ private fun SettingsMenu(
     )
     OverlayIconDropdownMenu(
         entry = entry,
-        modifier = Modifier.size(40.dp),
+        modifier = Modifier.size(48.dp),
         onExpandedChange = { expanded -> if (expanded) focusManager.clearFocus() },
     ) {
         Icon(
@@ -690,10 +691,10 @@ private fun UniAboutDialog(
                 Text(text = stringResource(R.string.view_source) + " ")
                 Text(
                     text = AnnotatedString(
-                        text = "GhostLock",
+                        text = "HazY-Codes/UmamiRoot",
                         spanStyle = SpanStyle(textDecoration = TextDecoration.Underline, color = MiuixTheme.colorScheme.primary),
                     ),
-                    modifier = Modifier.clickable { uriHandler.openUri("https://github.com/YuKongA/ghostlock-app") },
+                    modifier = Modifier.clickable { uriHandler.openUri("https://github.com/HazY-Codes/UmamiRoot") },
                 )
             }
             Text(
@@ -945,13 +946,14 @@ private fun RunLogBox(
     val time = remember(entry.timeMillis) {
         java.text.SimpleDateFormat("MMM d, yyyy · HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(entry.timeMillis))
     }
+    val dark = isSystemInDarkTheme()
     val (statusColor, statusLabel) = when (entry.status.lowercase()) {
-        "success", "completed" -> Color(0xFF36D167) to "Completed"
-        "failed" -> Color(0xFFFF6B6B) to "Failed"
-        "crash" -> Color(0xFFF5A623) to "Crash"
-        "reboot-required" -> Color(0xFF60A5FA) to "Reboot required"
-        "failed-interrupted" -> Color(0xFFFF9F6B) to "Failed (interrupted)"
-        else -> Color(0xFFD1D5DB) to entry.status
+        "success", "completed" -> (if (dark) Color(0xFF7DD8A3) else Color(0xFF176E44)) to "Completed"
+        "failed" -> (if (dark) Color(0xFFF28B82) else Color(0xFFBA1A1A)) to "Failed"
+        "crash" -> (if (dark) Color(0xFFF5C66B) else Color(0xFF8A5600)) to "Crash"
+        "reboot-required" -> (if (dark) Color(0xFF93B7FF) else Color(0xFF2B5AC2)) to "Reboot required"
+        "failed-interrupted" -> (if (dark) Color(0xFFFFB27D) else Color(0xFF9A4400)) to "Failed (interrupted)"
+        else -> MiuixTheme.colorScheme.onSurfaceVariantSummary to entry.status
     }
     Card(modifier = modifier) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
@@ -1496,8 +1498,15 @@ private fun KernelManagerCard(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (selected.githubRepos.isNotEmpty()) {
-                if (state.managerFetchStatus.isNotBlank()) {
+            if (state.managerSignatureWarning.isNotBlank()) {
+                    Text(
+                        text = state.managerSignatureWarning,
+                        fontSize = 11.sp,
+                        color = MiuixTheme.colorScheme.error,
+                    )
+                }
+                if (selected.githubRepos.isNotEmpty()) {
+                    if (state.managerFetchStatus.isNotBlank()) {
                     Text(
                         text = state.managerFetchStatus,
                         fontSize = 11.sp,
@@ -2370,7 +2379,7 @@ private fun FileField(
             TextButton(
                 text = stringResource(R.string.choose_file),
                 onClick = onPick,
-                modifier = Modifier.heightIn(min = 32.dp),
+                modifier = Modifier.heightIn(min = 48.dp),
             )
         }
         Text(

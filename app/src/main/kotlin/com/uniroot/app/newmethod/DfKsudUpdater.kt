@@ -38,9 +38,9 @@ object DfKsudUpdater {
 
     private val REPOS_NEXT = listOf("KernelSU-Next/KernelSU-Next", "rifsxd/KernelSU-Next")
     private val REPOS_CLASSIC = listOf("tiann/KernelSU", "KernelSU/KernelSU")
-    private val REPOS_SUKISU_KDP = listOf("Hazystrider/UmamiRoot")
+    private val REPOS_SUKISU_KDP = listOf("HazY-Codes/UmamiRoot")
     private val REPOS_SUKISU_UPSTREAM = listOf("SukiSU-Nova/SukiSU-Nova")
-    private val REPOS_YUKISU_KDP = listOf("Hazystrider/UmamiRoot")
+    private val REPOS_YUKISU_KDP = listOf("HazY-Codes/UmamiRoot")
     private val REPOS_YUKISU_UPSTREAM = listOf("Rouyashiki/YukiSU")
     private const val KO_ASSET_DIR = "df/samsung-ko"
     private const val KO_ASSET_DIR_CLASSIC = "df/samsung-ko-classic"
@@ -250,7 +250,7 @@ object DfKsudUpdater {
         conn.connectTimeout = 15_000
         conn.readTimeout = 30_000
         conn.instanceFollowRedirects = true
-        conn.setRequestProperty("User-Agent", "UniRoot-NotStable")
+        conn.setRequestProperty("User-Agent", "UmamiRoot-Updater")
         conn.connect()
         if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode} $url")
         return conn.inputStream.use { it.readBytes() }
@@ -303,20 +303,24 @@ object DfKsudUpdater {
         activeFlavor: Flavor,
         onLog: (String) -> Unit,
         onProgress: (Int, String) -> Unit = { _, _ -> },
-    ): String = when (manager) {
-        com.uniroot.app.engine.KernelManagerType.AUTO,
-        com.uniroot.app.engine.KernelManagerType.CUSTOM,
-        com.uniroot.app.engine.KernelManagerType.XECKERNEL ->
-            run(context, activeFlavor, onLog, onProgress)
-        com.uniroot.app.engine.KernelManagerType.KERNELSU ->
-            run(context, Flavor.CLASSIC, onLog, onProgress)
-        com.uniroot.app.engine.KernelManagerType.KERNELSU_NEXT ->
-            run(context, Flavor.NEXT, onLog, onProgress)
-        com.uniroot.app.engine.KernelManagerType.SUKISU_NOVA ->
-            run(context, Flavor.SUKISU_NOVA, onLog, onProgress)
-        com.uniroot.app.engine.KernelManagerType.YUKISU ->
-            run(context, Flavor.YUKISU, onLog, onProgress)
-        else -> runThirdPartyManager(context, manager, activeFlavor, onLog, onProgress)
+    ): String = try {
+        when (manager) {
+            com.uniroot.app.engine.KernelManagerType.AUTO,
+            com.uniroot.app.engine.KernelManagerType.CUSTOM,
+            com.uniroot.app.engine.KernelManagerType.XECKERNEL ->
+                run(context, activeFlavor, onLog, onProgress)
+            com.uniroot.app.engine.KernelManagerType.KERNELSU ->
+                run(context, Flavor.CLASSIC, onLog, onProgress)
+            com.uniroot.app.engine.KernelManagerType.KERNELSU_NEXT ->
+                run(context, Flavor.NEXT, onLog, onProgress)
+            com.uniroot.app.engine.KernelManagerType.SUKISU_NOVA ->
+                run(context, Flavor.SUKISU_NOVA, onLog, onProgress)
+            com.uniroot.app.engine.KernelManagerType.YUKISU ->
+                run(context, Flavor.YUKISU, onLog, onProgress)
+            else -> runThirdPartyManager(context, manager, activeFlavor, onLog, onProgress)
+        }
+    } finally {
+        log = null
     }
 
     /**
@@ -514,7 +518,7 @@ object DfKsudUpdater {
      *    pulls official upstream `SukiSU-Nova/SukiSU-Nova` `ksud` (preserving upstream BuiltZygisk,
      *    ksuinit, etc.) and patches its raw-DEFLATE `.ko` slots in-place with Samsung KDP/RKP/DEFEX
      *    modules + re-scan verification (same method as Classic & KernelSU Next).
-     * 2. Falls back to pre-built `Hazystrider/UmamiRoot` `sukisu-kdp-*` releases if upstream is
+     * 2. Falls back to pre-built `HazY-Codes/UmamiRoot` `sukisu-kdp-*` releases if upstream is
      *    unreachable or bundled `.ko` modules are missing.
      */
     private fun runSukisuNova(
@@ -557,7 +561,7 @@ object DfKsudUpdater {
             }
         }
 
-        // 2. Fallback: Hazystrider/UmamiRoot pre-built Samsung KDP/RKP/DEFEX releases.
+        // 2. Fallback: HazY-Codes/UmamiRoot pre-built Samsung KDP/RKP/DEFEX releases.
         if (chosenUrl.isEmpty()) {
             say("[*] Checking ${REPOS_SUKISU_KDP.first()} for SukiSU-Nova KDP release…")
             for (repo in REPOS_SUKISU_KDP) {
@@ -648,6 +652,22 @@ object DfKsudUpdater {
         } else {
             "SukiSU-Nova $chosenTag (upstream) · $chosenRepo"
         }
+        // An upstream ksud without Samsung KDP/RKP/DEFEX cannot complete Samsung
+        // late-load root. Do not save it as a working profile: keep the bundled,
+        // verified KDP profile and say why.
+        if (!isKdpRelease) {
+            val bundled = SukisuNovaProfiles.default(context)
+            if (bundled != null && !bundled.dynamic) {
+                SukisuNovaProfiles.setSelected(context, bundled.id)
+                progress(100, "Kept the bundled KDP ksud")
+                say("[!] $chosenTag ($chosenRepo) is not Samsung KDP-patched and no KDP .ko was bundled to inject")
+                say("[+] Kept the bundled profile '${bundled.id}' (Samsung KDP/RKP/DEFEX)")
+                return "Kept bundled KDP ksud: '${bundled.id}'"
+            }
+            throw IllegalStateException(
+                "No Samsung KDP SukiSU-Nova ksud available: $chosenTag on $chosenRepo is not " +
+                    "KDP-patched. Import a KDP ksud manually.")
+        }
         SukisuNovaProfiles.addDynamic(context, profileId, finalBytes, note)
         say("[+] SukiSU-Nova profile '$profileId' saved and SELECTED")
         progress(100, "Done")
@@ -687,12 +707,13 @@ object DfKsudUpdater {
         for ((tag, assets) in releases) {
             if (tag.isBlank()) continue
             val tagLower = tag.lowercase()
-            if (preferKdpOnly && tagLower.contains("yukisu")) continue
+            if (preferKdpOnly && (tagLower.contains("yukisu") || tagLower.contains("bakasu"))) continue
             val candidates = assets.filter { (name, url, _) ->
                 if (name.isBlank() || url.isBlank()) return@filter false
                 val lower = name.lowercase()
                 if (lower.endsWith(".apk") || lower.endsWith(".ko") || lower.endsWith(".sha256") || lower.endsWith(".sig")) return@filter false
-                if (preferKdpOnly && lower.contains("yukisu")) return@filter false
+                if (preferKdpOnly && (lower.contains("yukisu") || lower.contains("bakasu"))) return@filter false
+                if (preferKdpOnly && !lower.contains("sukisu") && !tagLower.contains("sukisu")) return@filter false
                 if (preferKdpOnly && !lower.contains("kdp") && !lower.contains("samsung") && !tagLower.contains("kdp")) {
                     return@filter false
                 }
@@ -720,7 +741,7 @@ object DfKsudUpdater {
 
     /**
      * YukiSU updater — mirrors SukiSU-Nova:
-     * 1. Primary: Hazystrider/UmamiRoot `yukisu-kdp-*` releases (Samsung KDP/RKP/DEFEX).
+     * 1. Primary: HazY-Codes/UmamiRoot `yukisu-kdp-*` releases (Samsung KDP/RKP/DEFEX).
      * 2. Fallback: upstream Rouyashiki/YukiSU releases (non-KDP until KDP build is published).
      * 3. Validates ELF, checks byte-equality for "you are already updated", and saves
      *    into YukisuProfiles.
@@ -741,7 +762,7 @@ object DfKsudUpdater {
         var chosenUrl = ""
         var isKdpRelease = false
 
-        // 1. Primary: Hazystrider/UmamiRoot YukiSU Samsung KDP releases.
+        // 1. Primary: HazY-Codes/UmamiRoot YukiSU Samsung KDP releases.
         for (repo in REPOS_YUKISU_KDP) {
             val found = runCatching {
                 val json = String(httpGet("https://api.github.com/repos/$repo/releases?per_page=10"))
@@ -818,6 +839,22 @@ object DfKsudUpdater {
             "YukiSU Samsung KDP/RKP/DEFEX ($chosenTag) · $chosenRepo"
         } else {
             "YukiSU $chosenTag (upstream non-KDP) · $chosenRepo"
+        }
+        // A non-KDP YukiSU ksud cannot root Samsung; say so instead of saving a binary
+        // that verifies fine and then fails on device.
+        if (!isKdpRelease) {
+            val bundled = YukisuProfiles.default(context)
+            if (bundled != null && !bundled.dynamic) {
+                YukisuProfiles.setSelected(context, bundled.id)
+                progress(100, "Kept the bundled KDP ksud")
+                say("[!] YukiSU $chosenTag ($chosenRepo) is not Samsung KDP-patched")
+                say("[+] Kept the bundled profile '${bundled.id}' (Samsung KDP/RKP/DEFEX)")
+                return "Kept bundled KDP ksud: '${bundled.id}'"
+            }
+            throw IllegalStateException(
+                "No Samsung KDP YukiSU ksud available: $chosenTag on $chosenRepo is not " +
+                    "KDP-patched, so it cannot root this Samsung device. " +
+                    "Import a KDP-built ksud manually, or pick another flavor.")
         }
         YukisuProfiles.addDynamic(context, profileId, downloaded, note)
         say("[+] YukiSU profile '$profileId' saved and SELECTED")

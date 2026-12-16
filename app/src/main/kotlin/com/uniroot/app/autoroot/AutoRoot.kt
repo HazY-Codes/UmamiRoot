@@ -364,37 +364,42 @@ class AutoRootService : Service() {
         return false
     }
 
-    private var overlayView: View? = null
+    @Volatile private var overlayView: View? = null
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private var lastBuilt: Notification? = null
 
     /** Always-on-top banner shown only while the exploit is actually running. */
     private fun showOverlay(text: String) {
         if (!AndroidSettings.canDrawOverlays(this)) return
-        val wm = getSystemService(WindowManager::class.java)
-        overlayView?.let { runCatching { wm.removeView(it) } }
-        val tv = TextView(this).apply {
-            this.text = text
-            setTextColor(-0x1)
-            setBackgroundColor(0xCC101820.toInt())
-            gravity = Gravity.CENTER
-            setPadding(32, 28, 32, 28)
-            textSize = 16f
+        mainHandler.post {
+            val wm = getSystemService(WindowManager::class.java)
+            overlayView?.let { runCatching { wm.removeView(it) } }
+            val tv = TextView(this).apply {
+                this.text = text
+                setTextColor(-0x1)
+                setBackgroundColor(0xCC101820.toInt())
+                gravity = Gravity.CENTER
+                setPadding(32, 28, 32, 28)
+                textSize = 16f
+            }
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                android.graphics.PixelFormat.TRANSLUCENT,
+            )
+            params.gravity = Gravity.TOP
+            runCatching { wm.addView(tv, params); overlayView = tv }
         }
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-            android.graphics.PixelFormat.TRANSLUCENT,
-        )
-        params.gravity = Gravity.TOP
-        runCatching { wm.addView(tv, params); overlayView = tv }
     }
 
     private fun hideOverlay() {
-        overlayView?.let { v -> runCatching { getSystemService(WindowManager::class.java).removeView(v) } }
-        overlayView = null
+        mainHandler.post {
+            overlayView?.let { v -> runCatching { getSystemService(WindowManager::class.java).removeView(v) } }
+            overlayView = null
+        }
     }
 
     /**

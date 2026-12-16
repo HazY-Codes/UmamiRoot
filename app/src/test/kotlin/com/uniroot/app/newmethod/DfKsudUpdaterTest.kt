@@ -295,6 +295,7 @@ class DfKsudUpdaterTest {
     fun selectsBestManagerApkAsset() {
         val pick = ManagerReleaseFetcher.selectBestManagerApkAsset(
             listOf(
+                Triple("UmamiRoot-v6.3.7.apk", "https://example.invalid/umami", 179_000_000L),
                 Triple("ksud-aarch64-linux-android", "https://example.invalid/ksud", 6_000_000L),
                 Triple("YukiSU_v1.9.0-debug.apk", "https://example.invalid/debug", 12_000_000L),
                 Triple("YukiSU_v1.9.0-x86_64-release.apk", "https://example.invalid/x86", 12_000_000L),
@@ -303,6 +304,20 @@ class DfKsudUpdaterTest {
             ),
         )
         assertEquals("YukiSU_v1.9.0_10700-arm64-v8a-release.apk", pick?.name)
+
+        // UmamiRoot's own APK must never be picked as a third-party manager APK.
+        val onlyUmami = ManagerReleaseFetcher.selectBestManagerApkAsset(
+            listOf(Triple("UmamiRoot-v6.3.7.apk", "https://example.invalid/umami", 179_000_000L)),
+        )
+        assertEquals(null, onlyUmami)
+
+        // SukiSU KDP release selection must never match a BakaSU KDP release.
+        val bakasuOnly = listOf(
+            "bakasu-kdp-20261208" to listOf(
+                Triple("ksud-bakasu-samsung-kdp-aarch64", "https://example.invalid/bakasu", 7_000_000L),
+            ),
+        )
+        assertEquals(null, DfKsudUpdater.selectSukisuAssetFromReleases(bakasuOnly, preferKdpOnly = true))
     }
 
     @Test

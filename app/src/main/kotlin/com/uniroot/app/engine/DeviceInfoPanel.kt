@@ -373,10 +373,21 @@ object DeviceInfoPanel {
      */
     fun rootState(context: Context? = null): Triple<String, String, String> {
         val su = runCatching {
-            val p = ProcessBuilder("su", "-c", "id").start()
-            val done = p.waitFor(4, java.util.concurrent.TimeUnit.SECONDS)
-            if (!done) { runCatching { p.destroy() }; "" }
-            else p.inputStream.bufferedReader().use { it.readText() }
+            val p = ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start()
+            val out = StringBuilder()
+            val reader = Thread {
+                runCatching {
+                    p.inputStream.bufferedReader().use { r -> out.append(r.readText()) }
+                }
+            }.apply { isDaemon = true; start() }
+            val done = p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+            if (!done) {
+                runCatching { p.destroyForcibly() }
+                ""
+            } else {
+                reader.join(500)
+                out.toString()
+            }
         }.getOrDefault("")
         if (su.contains("uid=0")) {
             if (context != null) BootRootState.markRooted(context)
@@ -387,7 +398,7 @@ object DeviceInfoPanel {
         }
         val modules = runCatching { File("/proc/modules").readText() }.getOrDefault("")
         return when {
-            modules.contains("kernelsu", ignoreCase = true) ->
+            modules.contains("kernelsu", ignoreCase = true) || modules.contains("ksunext", ignoreCase = true) ->
                 Triple("Not rooted", "", "module loaded but su is down — run Root again")
             else -> Triple("Not rooted", "", "no KernelSU module loaded")
         }

@@ -11,10 +11,16 @@
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
+        <package android:name="com.polygraphene.df.reroot" />
         <package android:name="me.weishu.kernelsu" />
         <package android:name="me.weishu.kernelsu.pr" />
         <package android:name="com.rifsxd.ksunext" />
         <package android:name="com.rifsxd.ksunext.debug" />
+        <package android:name="com.sukisu.ultra" />
+        <package android:name="com.sukisu.nova" />
+        <package android:name="org.rouyashiki.yukisu" />
+        <package android:name="com.anatdx.yukisu" />
+        <package android:name="com.resukisu.resukisu" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
