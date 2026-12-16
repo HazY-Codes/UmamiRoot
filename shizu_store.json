@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "app_name": "UmamiRoot",
+  "package_name": "com.example.universalsystemporter",
+  "min_sdk": 31,
+  "target_sdk": 37,
+  "short_description": "One-tap Knox-safe root manager and Samsung KDP/RKP/DEFEX late-load LKM tool for Samsung Galaxy GKI 2.0 devices.",
+  "detailed_description": "UmamiRoot is an Android utility for Samsung Galaxy GKI 2.0 devices (Linux 5.10–6.18, Galaxy S22–S26, Z Fold/Flip, and Tab series) supporting KernelSU Classic, KernelSU Next, SukiSU-Nova (+ BuiltZygisk), YukiSU (+ YukiZygisk), and BakaSU. It bundles Samsung KDP/RKP/DEFEX-patched kernel modules, performs on-device raw-DEFLATE ksud patching, manages kernel manager APK downloads, and supports auto-root on boot. Shizuku (UID 2000) is supported for legacy/S26 Ultra profile pipelines, while the primary late-load engine runs unprivileged without Shizuku.",
+  "icon_url": "https://raw.githubusercontent.com/HazY-Codes/UmamiRoot/main/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+  "banner_url": "https://raw.githubusercontent.com/HazY-Codes/UmamiRoot/main/assets/banner.svg",
+  "screenshots": [
+    "https://raw.githubusercontent.com/HazY-Codes/UmamiRoot/main/screenshots/1.jpg",
+    "https://raw.githubusercontent.com/HazY-Codes/UmamiRoot/main/screenshots/2.jpg",
+    "https://raw.githubusercontent.com/HazY-Codes/UmamiRoot/main/screenshots/3.jpg"
+  ],
+  "app_website": "https://github.com/HazY-Codes/UmamiRoot",
+  "repo_url": "https://github.com/HazY-Codes/UmamiRoot",
+  "has_ads": false,
+  "category": "Utility",
+  "tags": ["root", "kernelsu", "samsung", "shizuku", "open-source"],
+  "license": "GPL-3.0",
+  "requires_shizuku": false,
+  "open_source": true,
+  "developer": {
+    "name": "HazY-Codes",
+    "username": "HazY-Codes",
+    "account_url": "https://github.com/HazY-Codes",
+    "socials": {
+      "github": "https://github.com/HazY-Codes"
+    }
+  }
+}
