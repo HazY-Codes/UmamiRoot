@@ -63,4 +63,4 @@ On Samsung GKI 2.0 kernels, **KDP (Kernel Data Protection)** places `struct cred
 
 ## Downloading Standalone Artifacts
 
-To grab standalone `.ko` modules or `ksud` binaries without installing the APK, open the **Actions** tab on `Hazystrider/UmamiRoot` and download the bundle artifact from the latest green run of the corresponding workflow above (or trigger `workflow_dispatch` with `publish_release: false`).
+To grab standalone `.ko` modules or `ksud` binaries without installing the APK, open the **Actions** tab on `HazY-Codes/UmamiRoot` and download the bundle artifact from the latest green run of the corresponding workflow above (or trigger `workflow_dispatch` with `publish_release: false`).
