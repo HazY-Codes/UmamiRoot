@@ -365,7 +365,6 @@ class AutoRootService : Service() {
     }
 
     @Volatile private var overlayView: View? = null
-    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private var lastBuilt: Notification? = null
 
     /** Always-on-top banner shown only while the exploit is actually running. */
