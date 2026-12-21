@@ -4,14 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       yukisu_ref:
-        description: 'YukiSU tag or commit to patch'
+        description: 'YukiSU branch, tag, or commit to patch'
         required: false
-        default: 'v1.9.0'
+        default: 'main'
         type: string
       ddk_release:
         description: 'DDK container release tag'
         required: false
-        default: '20260828'
+        default: '20261202'
         type: string
       publish_release:
         description: 'Publish GitHub Release with ksud + .ko assets'
@@ -38,7 +38,7 @@ jobs:
     name: Build YukiSU Samsung-KDP LKM (${{ matrix.kmi }})
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/ylarod/ddk-min:${{ matrix.kmi }}-${{ inputs.ddk_release || '20260828' }}
+      image: ghcr.io/ylarod/ddk-min:${{ matrix.kmi }}-${{ inputs.ddk_release || '20261202' }}
       options: --privileged
     strategy:
       fail-fast: false
@@ -51,7 +51,8 @@ jobs:
           - android14-6.1
           - android15-6.6
           - android16-6.12
-          - android17-6.18
+          - android17-6.18-kg5
+          - android17-6.18-kg6
     steps:
       - name: Checkout UmamiRoot
         uses: actions/checkout@v5
@@ -59,8 +60,11 @@ jobs:
       - name: Clone & patch YukiSU
         run: |
           set -eux
-          REF="${{ inputs.yukisu_ref || 'v1.9.0' }}"
-          git clone --depth 1 --branch "$REF" https://github.com/Rouyashiki/YukiSU.git yukisu
+          REF="${{ inputs.yukisu_ref || 'main' }}"
+          git clone https://github.com/Rouyashiki/YukiSU.git yukisu
+          git config --global --add safe.directory "${GITHUB_WORKSPACE}/yukisu"
+          git -C yukisu checkout "$REF"
+          git -C yukisu log -n 1 --oneline
           git -C yukisu apply "${GITHUB_WORKSPACE}/patches/yukisu-samsung-kdp-rkp-defex.patch"
 
       - name: Build kernelsu.ko with Samsung KDP/RKP/DEFEX
@@ -71,6 +75,7 @@ jobs:
           make -j"$(nproc)" \
             CONFIG_KSU=m \
             CONFIG_KSU_SUPERKEY=y \
+            CONFIG_KSU_YUKIZYGISK=y \
             CONFIG_KSU_SAMSUNG_KDP=y \
             CONFIG_KSU_SAMSUNG_RKP=y \
             CONFIG_KSU_SAMSUNG_DEFEX=y \
@@ -121,9 +126,11 @@ jobs:
       - name: Clone YukiSU (with submodules)
         run: |
           set -eux
-          REF="${{ inputs.yukisu_ref || 'v1.9.0' }}"
-          git clone --depth 1 --branch "$REF" --recurse-submodules --shallow-submodules \
-            https://github.com/Rouyashiki/YukiSU.git yukisu
+          REF="${{ inputs.yukisu_ref || 'main' }}"
+          git clone https://github.com/Rouyashiki/YukiSU.git yukisu
+          git -C yukisu checkout "$REF"
+          git -C yukisu submodule update --init --recursive --depth 1
+          git -C yukisu log -n 1 --oneline
 
       - name: Download compiled Samsung-KDP LKMs
         uses: actions/download-artifact@v5
@@ -199,7 +206,21 @@ jobs:
           set -eux
           mkdir -p yukisu/userspace/ksud/assets
           rm -f yukisu/userspace/ksud/assets/*_kernelsu.ko
-          cp lkm-artifacts/*_kernelsu.ko yukisu/userspace/ksud/assets/
+          required_kmis=(
+            android12-5.10
+            android13-5.10
+            android13-5.15
+            android14-5.15
+            android14-6.1
+            android15-6.6
+            android16-6.12
+            android17-6.18-kg5
+            android17-6.18-kg6
+          )
+          for kmi in "${required_kmis[@]}"; do
+            test -s "lkm-artifacts/${kmi}_kernelsu.ko"
+            cp "lkm-artifacts/${kmi}_kernelsu.ko" yukisu/userspace/ksud/assets/
+          done
           ls -lh yukisu/userspace/ksud/assets/*_kernelsu.ko
 
       - name: Build YukiSU ksud (aarch64-linux-android)
@@ -226,10 +247,16 @@ jobs:
             -DYUKISU_ENABLE_CLANG_TIDY=OFF
 
           ninja
+          cat generated/defs.cpp
           for asset in ksuinit zygiskd64 zygiskd32 \
             libzygisk64.so libzygisk32.so \
             libyloader64.so libyloader32.so \
-            libyukizncore64.so libyukizncore32.so; do
+            libyukizncore64.so libyukizncore32.so \
+            android12-5.10_kernelsu.ko android13-5.10_kernelsu.ko \
+            android13-5.15_kernelsu.ko android14-5.15_kernelsu.ko \
+            android14-6.1_kernelsu.ko android15-6.6_kernelsu.ko \
+            android16-6.12_kernelsu.ko android17-6.18-kg5_kernelsu.ko \
+            android17-6.18-kg6_kernelsu.ko; do
             grep -F "\"$asset\"" generated/assets_data.cpp >/dev/null
           done
           mkdir -p "${GITHUB_WORKSPACE}/dist"
@@ -256,4 +283,4 @@ jobs:
           fi
           gh release create "$TAG" dist/* \
             --title "YukiSU Samsung KDP/RKP/DEFEX ($TAG)" \
-            --notes "Samsung KDP/RKP/DEFEX-patched YukiSU GKI 2.0 LKM modules (android12-5.10 .. android17-6.18) and ksud-yukisu-samsung-kdp-aarch64 with embedded Samsung KDP LKMs."
+            --notes "Samsung KDP/RKP/DEFEX-patched YukiSU GKI 2.0 LKM modules (android12-5.10 .. android17-6.18-kg5/kg6) and ksud-yukisu-samsung-kdp-aarch64 with embedded Samsung KDP LKMs and YukiZygisk."
