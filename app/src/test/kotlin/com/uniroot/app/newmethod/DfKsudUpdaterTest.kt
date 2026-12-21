@@ -260,6 +260,16 @@ class DfKsudUpdaterTest {
         val parsedUpstream = YukisuProfiles.parseProfileId("1.9.0-yukisu")
         assertEquals("1.9.0 · yukisu", parsedUpstream.label)
 
+        val parsedUapi7 = YukisuProfiles.parseProfileId("1.9.0.10861-kdp-samsung")
+        assertEquals("1.9.0.10861", parsedUapi7.version)
+        assertEquals("kdp-samsung", parsedUapi7.variant)
+        assertEquals("1.9.0.10861 · kdp-samsung", parsedUapi7.label)
+
+        val parsedUapi6 = YukisuProfiles.parseProfileId("1.9.0-uapi6-kdp-samsung")
+        assertEquals("1.9.0", parsedUapi6.version)
+        assertEquals("uapi6-kdp-samsung", parsedUapi6.variant)
+        assertEquals("1.9.0 · uapi6-kdp-samsung", parsedUapi6.label)
+
         // Ensure SukiSU-Nova and YukiSU releases on the same repo stay cleanly isolated.
         val mixedReleases = listOf(
             "sukisu-kdp-20261127-030955" to listOf(
